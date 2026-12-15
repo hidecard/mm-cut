@@ -322,6 +322,13 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for bool {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u8().unwrap() != 0
+    }
+}
+
 impl SseDecode for crate::caption::CaptionCue {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -347,6 +354,19 @@ impl SseDecode for crate::timeline::Clip {
         let mut var_sourceDuration = <f64>::sse_decode(deserializer);
         let mut var_trimStart = <f64>::sse_decode(deserializer);
         let mut var_trimEnd = <f64>::sse_decode(deserializer);
+        let mut var_speed = <f64>::sse_decode(deserializer);
+        let mut var_volume = <f64>::sse_decode(deserializer);
+        let mut var_filter = <String>::sse_decode(deserializer);
+        let mut var_fadeIn = <f64>::sse_decode(deserializer);
+        let mut var_fadeOut = <f64>::sse_decode(deserializer);
+        let mut var_textOverlay = <String>::sse_decode(deserializer);
+        let mut var_hasAudio = <bool>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_imageDuration = <f64>::sse_decode(deserializer);
+        let mut var_rotationDeg = <i32>::sse_decode(deserializer);
+        let mut var_flipH = <bool>::sse_decode(deserializer);
+        let mut var_flipV = <bool>::sse_decode(deserializer);
+        let mut var_reversed = <bool>::sse_decode(deserializer);
         return crate::timeline::Clip {
             id: var_id,
             name: var_name,
@@ -354,6 +374,19 @@ impl SseDecode for crate::timeline::Clip {
             source_duration: var_sourceDuration,
             trim_start: var_trimStart,
             trim_end: var_trimEnd,
+            speed: var_speed,
+            volume: var_volume,
+            filter: var_filter,
+            fade_in: var_fadeIn,
+            fade_out: var_fadeOut,
+            text_overlay: var_textOverlay,
+            has_audio: var_hasAudio,
+            kind: var_kind,
+            image_duration: var_imageDuration,
+            rotation_deg: var_rotationDeg,
+            flip_h: var_flipH,
+            flip_v: var_flipV,
+            reversed: var_reversed,
         };
     }
 }
@@ -365,11 +398,19 @@ impl SseDecode for crate::export::ExportSettings {
         let mut var_height = <u32>::sse_decode(deserializer);
         let mut var_fps = <u32>::sse_decode(deserializer);
         let mut var_videoBitrateKbps = <u32>::sse_decode(deserializer);
+        let mut var_fitMode = <String>::sse_decode(deserializer);
+        let mut var_burnInSrtPath = <String>::sse_decode(deserializer);
+        let mut var_backgroundTrackPath = <String>::sse_decode(deserializer);
+        let mut var_backgroundTrackVolume = <f64>::sse_decode(deserializer);
         return crate::export::ExportSettings {
             width: var_width,
             height: var_height,
             fps: var_fps,
             video_bitrate_kbps: var_videoBitrateKbps,
+            fit_mode: var_fitMode,
+            burn_in_srt_path: var_burnInSrtPath,
+            background_track_path: var_backgroundTrackPath,
+            background_track_volume: var_backgroundTrackVolume,
         };
     }
 }
@@ -378,6 +419,13 @@ impl SseDecode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_f64::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for i32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_i32::<NativeEndian>().unwrap()
     }
 }
 
@@ -476,20 +524,6 @@ impl SseDecode for usize {
     }
 }
 
-impl SseDecode for i32 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        deserializer.cursor.read_i32::<NativeEndian>().unwrap()
-    }
-}
-
-impl SseDecode for bool {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        deserializer.cursor.read_u8().unwrap() != 0
-    }
-}
-
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -567,6 +601,19 @@ impl flutter_rust_bridge::IntoDart for crate::timeline::Clip {
             self.source_duration.into_into_dart().into_dart(),
             self.trim_start.into_into_dart().into_dart(),
             self.trim_end.into_into_dart().into_dart(),
+            self.speed.into_into_dart().into_dart(),
+            self.volume.into_into_dart().into_dart(),
+            self.filter.into_into_dart().into_dart(),
+            self.fade_in.into_into_dart().into_dart(),
+            self.fade_out.into_into_dart().into_dart(),
+            self.text_overlay.into_into_dart().into_dart(),
+            self.has_audio.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.image_duration.into_into_dart().into_dart(),
+            self.rotation_deg.into_into_dart().into_dart(),
+            self.flip_h.into_into_dart().into_dart(),
+            self.flip_v.into_into_dart().into_dart(),
+            self.reversed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -585,6 +632,10 @@ impl flutter_rust_bridge::IntoDart for crate::export::ExportSettings {
             self.height.into_into_dart().into_dart(),
             self.fps.into_into_dart().into_dart(),
             self.video_bitrate_kbps.into_into_dart().into_dart(),
+            self.fit_mode.into_into_dart().into_dart(),
+            self.burn_in_srt_path.into_into_dart().into_dart(),
+            self.background_track_path.into_into_dart().into_dart(),
+            self.background_track_volume.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -623,6 +674,13 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for bool {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
 impl SseEncode for crate::caption::CaptionCue {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -642,6 +700,19 @@ impl SseEncode for crate::timeline::Clip {
         <f64>::sse_encode(self.source_duration, serializer);
         <f64>::sse_encode(self.trim_start, serializer);
         <f64>::sse_encode(self.trim_end, serializer);
+        <f64>::sse_encode(self.speed, serializer);
+        <f64>::sse_encode(self.volume, serializer);
+        <String>::sse_encode(self.filter, serializer);
+        <f64>::sse_encode(self.fade_in, serializer);
+        <f64>::sse_encode(self.fade_out, serializer);
+        <String>::sse_encode(self.text_overlay, serializer);
+        <bool>::sse_encode(self.has_audio, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <f64>::sse_encode(self.image_duration, serializer);
+        <i32>::sse_encode(self.rotation_deg, serializer);
+        <bool>::sse_encode(self.flip_h, serializer);
+        <bool>::sse_encode(self.flip_v, serializer);
+        <bool>::sse_encode(self.reversed, serializer);
     }
 }
 
@@ -652,6 +723,10 @@ impl SseEncode for crate::export::ExportSettings {
         <u32>::sse_encode(self.height, serializer);
         <u32>::sse_encode(self.fps, serializer);
         <u32>::sse_encode(self.video_bitrate_kbps, serializer);
+        <String>::sse_encode(self.fit_mode, serializer);
+        <String>::sse_encode(self.burn_in_srt_path, serializer);
+        <String>::sse_encode(self.background_track_path, serializer);
+        <f64>::sse_encode(self.background_track_volume, serializer);
     }
 }
 
@@ -659,6 +734,13 @@ impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_f64::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for i32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -746,20 +828,6 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
-    }
-}
-
-impl SseEncode for i32 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
-    }
-}
-
-impl SseEncode for bool {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        serializer.cursor.write_u8(self as _).unwrap();
     }
 }
 

@@ -201,6 +201,19 @@ mod tests {
             source_duration: dur,
             trim_start: start,
             trim_end: end,
+            speed: 1.0,
+            volume: 1.0,
+            filter: "none".to_string(),
+            fade_in: 0.0,
+            fade_out: 0.0,
+            text_overlay: String::new(),
+            has_audio: true,
+            kind: "video".to_string(),
+            image_duration: 3.0,
+            rotation_deg: 0,
+            flip_h: false,
+            flip_v: false,
+            reversed: false,
         }
     }
 

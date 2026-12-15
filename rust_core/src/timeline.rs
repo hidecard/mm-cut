@@ -9,6 +9,63 @@ pub struct Clip {
     pub source_duration: f64,
     pub trim_start: f64,
     pub trim_end: f64,
+    /// Playback speed 0.25x-4x; timeline duration = trim window / speed.
+    pub speed: f64,
+    /// Audio gain 0 (mute) to 2 (200%).
+    pub volume: f64,
+    /// Filter preset name: none|vivid|warm|cool|mono.
+    pub filter: String,
+    /// Video+audio fade durations in timeline seconds (0-5).
+    pub fade_in: f64,
+    pub fade_out: f64,
+    /// Text burned into the export over this clip (empty = none).
+    pub text_overlay: String,
+    /// Source has an audio stream (probed at import). Silent clips
+    /// get generated silence in export so concat works.
+    pub has_audio: bool,
+    /// "video" or "image" (still photo looped for image_duration).
+    pub kind: String,
+    pub image_duration: f64,
+    /// Clockwise rotation: 0/90/180/270.
+    pub rotation_deg: i32,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    /// Play trim window backwards (reverse/areverse).
+    pub reversed: bool,
+}
+
+pub fn clean_speed(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.25, 4.0)
+    } else {
+        1.0
+    }
+}
+pub fn clean_volume(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.0, 2.0)
+    } else {
+        1.0
+    }
+}
+pub fn clean_image_duration(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.5, 60.0)
+    } else {
+        3.0
+    }
+}
+
+pub fn clean_rotation(v: i32) -> i32 {
+    ((v % 360) + 360) % 360 / 90 * 90
+}
+
+pub fn clean_fade(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.0, 5.0)
+    } else {
+        0.0
+    }
 }
 
 impl Clip {
@@ -25,10 +82,32 @@ impl Clip {
             source_duration,
             trim_start: 0.0,
             trim_end: source_duration,
+            speed: 1.0,
+            volume: 1.0,
+            filter: "none".to_string(),
+            fade_in: 0.0,
+            fade_out: 0.0,
+            text_overlay: String::new(),
+            has_audio: true,
+            kind: "video".to_string(),
+            image_duration: 3.0,
+            rotation_deg: 0,
+            flip_h: false,
+            flip_v: false,
+            reversed: false,
         }
     }
 
-    pub fn duration(&self) -> f64 {
+    pub fn effective_speed(&self) -> f64 {
+        clean_speed(self.speed)
+    }
+
+    pub fn effective_volume(&self) -> f64 {
+        clean_volume(self.volume)
+    }
+
+    /// Trim window in source seconds, before speed.
+    pub fn source_window(&self) -> f64 {
         let d = self.trim_end - self.trim_start;
         if !d.is_finite() || d <= 0.0 {
             return 0.0;
@@ -39,6 +118,18 @@ impl Clip {
             0.0
         };
         d.clamp(0.0, max)
+    }
+
+    pub fn is_image(&self) -> bool {
+        self.kind == "image"
+    }
+
+    pub fn duration(&self) -> f64 {
+        if self.is_image() {
+            clean_image_duration(self.image_duration)
+        } else {
+            self.source_window() / self.effective_speed()
+        }
     }
 
     pub fn is_demo(&self) -> bool {
@@ -85,10 +176,16 @@ impl Project {
         if offset <= 0.01 || offset >= clip.duration() - 0.01 {
             return false;
         }
-        let cut = clip.trim_start + offset;
         let mut left = clip.clone();
-        left.trim_end = cut;
-        let mut right = clip;
+        let mut right = clip.clone();
+        if clip.is_image() {
+            left.image_duration = offset;
+            right.image_duration = clip.duration() - offset;
+        } else {
+            let cut = clip.trim_start + offset * clip.effective_speed();
+            left.trim_end = cut;
+            right.trim_start = cut;
+        }
         // Unique id even when splitting the left half of an earlier split.
         let mut new_id = format!("{}-b", right.id);
         let mut n = 2;
@@ -100,7 +197,6 @@ impl Project {
         if !right.name.ends_with("(2)") {
             right.name = format!("{} (2)", right.name);
         }
-        right.trim_start = cut;
         self.clips.splice(index..=index, [left, right]);
         true
     }
@@ -224,6 +320,41 @@ mod tests {
         unique.dedup();
         assert_eq!(ids.len(), unique.len(), "duplicate ids: {ids:?}");
         assert_eq!(p.total_duration(), 20.0);
+    }
+
+    #[test]
+    fn speed_scales_duration_and_split() {
+        let mut c = Clip::new("a", "A", "demo://a", 10.0);
+        c.speed = 2.0;
+        assert_eq!(c.duration(), 5.0);
+        c.speed = 99.0;
+        assert_eq!(c.effective_speed(), 4.0);
+        c.speed = 2.0;
+        let mut p = Project {
+            name: "x".into(),
+            clips: vec![c],
+        };
+        assert!(p.split_at(2.5));
+        assert_eq!(p.clips[0].trim_end, 5.0);
+        assert_eq!(p.total_duration(), 5.0);
+    }
+
+    #[test]
+    fn image_clip_duration_and_split() {
+        let mut c = Clip::new("p", "Photo", "/tmp/p.png", 0.0);
+        c.kind = "image".into();
+        c.image_duration = 4.0;
+        c.has_audio = false;
+        assert_eq!(c.duration(), 4.0);
+        let mut p = Project {
+            name: "x".into(),
+            clips: vec![c],
+        };
+        assert!(p.split_at(1.5));
+        assert_eq!(p.clips[0].duration(), 1.5);
+        assert_eq!(p.clips[1].duration(), 2.5);
+        assert_eq!(clean_rotation(450), 90);
+        assert_eq!(clean_rotation(-90), 270);
     }
 
     #[test]

@@ -4,7 +4,27 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.27 in preparation
+## [Unreleased] — 0.1.28 in preparation
+
+### Added
+
+- Burmese auto-caption models pinned + installable (hosted on the
+  `models-v1` release): Whisper Burmese base q5
+  (`ggml-burmese-base-q5_0.bin`, 55,295,450 B, SHA-256 verified;
+  myandev/Whisper-Base-ASR fine-tune, Apache-2.0, base model
+  OpenAI Whisper MIT) as the recommended/default Burmese caption
+  model, and Whisper Burmese small q5
+  (`ggml-burmese-small-q5_0.bin`, 175,209,680 B;
+  thantzinphyo/Whisper-Small-ASR, Apache-2.0) as the quality
+  option. Caption panel gained a model picker (Burmese base q5 +
+  Burmese language preselected). Honest smoke note 2026-12-15:
+  small q5 transcribed a 2.15s synthesized Burmese sample exactly,
+  base q5 near-exact (one syllable off); real human speech is
+  untested and captions stay editable. Stock Whisper base/small/
+  turbo Burmese all smoke-tested unusable the same day.
+- Version aligned at 0.1.28.
+
+## [0.1.27] — 2026-12-15
 
 ### Fixed
 

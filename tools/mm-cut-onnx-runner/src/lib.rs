@@ -10,6 +10,9 @@
 //! parses and validates everything, then refuses with a clear
 //! message — it never fakes a matte or a voice.
 
+#[cfg(feature = "ort")]
+pub mod matting;
+
 /// U²-Net portable input size (square).
 pub const U2NETP_INPUT: usize = 320;
 
@@ -107,21 +110,64 @@ pub fn resize_rgb_bilinear(
     Ok(dst)
 }
 
-/// Interleaved RGB bytes -> CHW f32 tensor normalized for U²-Net
-/// (scale to 0..1, then per-channel mean/std).
+/// Interleaved RGB bytes -> CHW f32 tensor normalized for U²-Net.
+/// Matches the reference/rembg preprocessing: divide by the image's
+/// maximum pixel value (not 255), then per-channel ImageNet mean/std
+/// (mean 0.485/0.456/0.406, std 0.229/0.224/0.225).
 pub fn u2net_normalize_chw(rgb: &[u8], width: usize, height: usize) -> Result<Vec<f32>, String> {
     if rgb.len() != width * height * 3 {
         return Err("RGB byte length does not match dimensions".into());
     }
+    let max = rgb.iter().copied().max().unwrap_or(0) as f32;
+    let scale = if max > 0.0 { max } else { 255.0 };
     let plane = width * height;
     let mut out = vec![0f32; plane * 3];
     for i in 0..plane {
         for c in 0..3 {
-            let v = rgb[i * 3 + c] as f32 / 255.0;
+            let v = rgb[i * 3 + c] as f32 / scale;
             out[c * plane + i] = (v - U2NET_MEAN[c]) / U2NET_STD[c];
         }
     }
     Ok(out)
+}
+
+/// Bilinear resize of a single-channel (grayscale) image; scales the
+/// 320x320 predicted mask back to the original frame size.
+pub fn resize_gray_bilinear(
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst_w: usize,
+    dst_h: usize,
+) -> Result<Vec<u8>, String> {
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return Err("image dimensions must be positive".into());
+    }
+    if src.len() != src_w * src_h {
+        return Err(format!(
+            "expected {} gray bytes, got {}",
+            src_w * src_h,
+            src.len()
+        ));
+    }
+    let mut dst = vec![0u8; dst_w * dst_h];
+    for y in 0..dst_h {
+        let sy = (y as f32 + 0.5) * src_h as f32 / dst_h as f32 - 0.5;
+        let y0 = sy.floor().clamp(0.0, (src_h - 1) as f32) as usize;
+        let y1 = (y0 + 1).min(src_h - 1);
+        let fy = (sy - y0 as f32).clamp(0.0, 1.0);
+        for x in 0..dst_w {
+            let sx = (x as f32 + 0.5) * src_w as f32 / dst_w as f32 - 0.5;
+            let x0 = sx.floor().clamp(0.0, (src_w - 1) as f32) as usize;
+            let x1 = (x0 + 1).min(src_w - 1);
+            let fx = (sx - x0 as f32).clamp(0.0, 1.0);
+            let p = |xx: usize, yy: usize| src[yy * src_w + xx] as f32;
+            let top = p(x0, y0) * (1.0 - fx) + p(x1, y0) * fx;
+            let bottom = p(x0, y1) * (1.0 - fx) + p(x1, y1) * fx;
+            dst[y * dst_w + x] = (top * (1.0 - fy) + bottom * fy).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    Ok(dst)
 }
 
 /// Min-max normalize a raw mask to 0..255 bytes (U²-Net outputs are
@@ -229,6 +275,16 @@ mod tests {
         let chw = u2net_normalize_chw(&[255, 0, 0], 1, 1).unwrap();
         assert!((chw[0] - (1.0 - U2NET_MEAN[0]) / U2NET_STD[0]).abs() < 1e-6);
         assert_eq!(chw.len(), 3);
+        // Reference preprocessing divides by the image max, not 255:
+        // a lone 128-red pixel normalizes like 255-red.
+        let chw128 = u2net_normalize_chw(&[128, 0, 0], 1, 1).unwrap();
+        assert!((chw128[0] - chw[0]).abs() < 1e-6);
+        // Gray resize: 2x1 [0,255] -> 1x1 midpoint.
+        assert_eq!(
+            resize_gray_bilinear(&[0, 255], 2, 1, 1, 1).unwrap(),
+            vec![128]
+        );
+        assert!(resize_gray_bilinear(&[0; 3], 2, 2, 1, 1).is_err());
     }
 
     #[test]

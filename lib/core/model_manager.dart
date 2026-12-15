@@ -102,6 +102,23 @@ const List<ModelSpec> modelCatalog = [
     commercialUseAllowed: true,
   ),
   ModelSpec(
+    id: 'u2netp',
+    job: AiJobKind.backgroundRemove,
+    displayName: 'U²-Net portable matting (u2netp, ONNX)',
+    fileName: 'u2netp.onnx',
+    approxSizeMb: 5,
+    license: 'Apache-2.0 (U-2-Net) / MIT (rembg)',
+    commercialUseAllowed: true,
+    // Pinned 2026-12-15 from the rembg release host and verified
+    // firsthand: downloaded 4,574,861 bytes, ONNX protobuf header,
+    // SHA-256 below, U-2-Net LICENSE Apache-2.0 and rembg LICENSE
+    // MIT checked. See docs/ai-models.md.
+    downloadUrl:
+        'https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx',
+    sha256: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
+    sizeBytes: 4574861,
+  ),
+  ModelSpec(
     id: 'mediapipe-selfie-segmenter',
     job: AiJobKind.backgroundRemove,
     displayName: 'MediaPipe selfie segmenter (fast preview)',

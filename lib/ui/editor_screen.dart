@@ -309,7 +309,10 @@ class _EditorScreenState extends State<EditorScreen> {
               fileSize: (_) async => 1,
             )
           : createDefaultAutoCaptionJob());
-  CaptionLanguage _captionLanguage = CaptionLanguage.auto;
+  CaptionLanguage _captionLanguage = CaptionLanguage.burmese;
+  // Burmese fine-tune is the recommended/default caption model;
+  // stock multilingual models stay selectable for English.
+  String _captionModelId = 'whisper-burmese-base-q5';
   bool _captioning = false;
   String? _captionStatus;
 
@@ -2472,7 +2475,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _autoCaptionControls() {
-    final blocker = _captionJob.blocker(models: _models, clips: _clips);
+    final blocker = _captionJob.blocker(
+      models: _models,
+      clips: _clips,
+      modelId: _captionModelId,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2491,6 +2498,20 @@ class _EditorScreenState extends State<EditorScreen> {
                 onSelected: _captioning
                     ? null
                     : (_) => setState(() => _captionLanguage = lang),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final spec in _models.catalogFor(AiJobKind.autoCaption))
+              ChoiceChip(
+                label: Text(spec.displayName),
+                selected: _captionModelId == spec.id,
+                onSelected: _captioning
+                    ? null
+                    : (_) => setState(() => _captionModelId = spec.id),
               ),
           ],
         ),
@@ -2514,8 +2535,8 @@ class _EditorScreenState extends State<EditorScreen> {
           _captionStatus ??
               blocker ??
               'Ready: audio is extracted locally and transcribed '
-                  'on-device. Burmese captions need review — Whisper '
-                  'base makes errors on lower-resource languages.',
+                  'on-device. Burmese fine-tune is recommended for '
+                  'Burmese; captions still need review.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -2523,7 +2544,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _runAutoCaption() async {
-    final blocker = _captionJob.blocker(models: _models, clips: _clips);
+    final blocker = _captionJob.blocker(
+      models: _models,
+      clips: _clips,
+      modelId: _captionModelId,
+    );
     if (blocker != null) {
       _snack(blocker);
       return;
@@ -2533,7 +2558,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _captionStatus = 'Extracting audio…';
     });
     try {
-      final modelPath = await _models.installedPathOf('whisper-base');
+      final modelPath = await _models.installedPathOf(_captionModelId);
       if (modelPath == null) {
         throw StateError('Whisper model file missing from cache.');
       }

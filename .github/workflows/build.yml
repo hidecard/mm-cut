@@ -193,7 +193,11 @@ jobs:
           # export adapts to libopenh264/mpeg4). License file ships
           # alongside; source offer in docs/building.md.
           $ff = 'ffmpeg-master-latest-win64-lgpl.zip'
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$ff" -OutFile $ff
+          $url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/$ff"
+          for ($i = 1; $i -le 6; $i++) {
+            try { Invoke-WebRequest $url -OutFile $ff; break }
+            catch { if ($i -eq 6) { throw }; Write-Warning "FFmpeg download attempt $i failed, retrying"; Start-Sleep -Seconds (15 * $i) }
+          }
           Expand-Archive -Path $ff -DestinationPath ffmpeg-dl -Force
           $bin = Get-ChildItem -Recurse ffmpeg-dl -Directory -Filter bin | Select-Object -First 1
           Copy-Item "$($bin.FullName)/ffmpeg.exe","$($bin.FullName)/ffprobe.exe" -Destination $dest -Force
@@ -318,7 +322,7 @@ jobs:
           # FFmpeg LGPL static build (BtbN lgpl variant: no libx264;
           # export adapts to libopenh264/mpeg4).
           ff=ffmpeg-master-latest-linux64-lgpl.tar.xz
-          curl -fL -o "$ff" "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$ff"
+          curl -fL --retry 6 --retry-delay 15 --retry-all-errors -o "$ff" "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/$ff"
           mkdir -p ffmpeg-dl && tar -xJf "$ff" -C ffmpeg-dl
           bin=$(find ffmpeg-dl -type d -name bin | head -1)
           cp "$bin/ffmpeg" "$bin/ffprobe" "$dest/"
@@ -636,6 +640,10 @@ jobs:
             --cross-prefix="$TC/bin/aarch64-linux-android24-" \
             --cc="$TC/bin/aarch64-linux-android24-clang" \
             --cxx="$TC/bin/aarch64-linux-android24-clang++" \
+            --ar="$TC/bin/llvm-ar" \
+            --nm="$TC/bin/llvm-nm" \
+            --ranlib="$TC/bin/llvm-ranlib" \
+            --strip="$TC/bin/llvm-strip" \
             --sysroot="$TC/sysroot" \
             --enable-static --disable-shared \
             --disable-doc --disable-avdevice --disable-postproc \

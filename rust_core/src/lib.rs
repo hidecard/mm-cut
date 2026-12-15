@@ -12,6 +12,7 @@
 pub mod ai;
 pub mod api;
 pub mod auto_caption;
+pub mod background_remove;
 pub mod caption;
 pub mod export;
 pub mod models;

@@ -137,6 +137,21 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             "MIT",
             true,
         ),
+        // Pinned 2026-12-15 from the rembg release host and verified
+        // firsthand: 4,574,861 bytes, ONNX protobuf header, SHA-256
+        // below, U-2-Net Apache-2.0 / rembg MIT. See docs/ai-models.md.
+        pinned_spec(
+            "u2netp",
+            AiJobKind::BackgroundRemove,
+            "U²-Net portable matting (u2netp, ONNX)",
+            "u2netp.onnx",
+            5,
+            "Apache-2.0 (U-2-Net) / MIT (rembg)",
+            true,
+            "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+            "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+            4_574_861,
+        ),
         spec(
             "mediapipe-selfie-segmenter",
             AiJobKind::BackgroundRemove,
@@ -445,11 +460,31 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn u2netp_is_pinned_and_installable() {
+        // Verified firsthand 2026-12-15 (download + hash + licenses).
+        let m = model_catalog()
+            .into_iter()
+            .find(|m| m.id == "u2netp")
+            .unwrap();
+        assert!(m.installable());
+        assert_eq!(m.size_bytes, Some(4_574_861));
+        assert_eq!(
+            m.sha256,
+            Some("309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8")
+        );
+        assert!(m
+            .download_url
+            .unwrap()
+            .starts_with("https://github.com/danielgatis/rembg/releases/"));
+    }
+
+    #[test]
     fn unpinned_catalog_entries_are_not_installable() {
-        // Everything except the pinned Whisper base stays honest.
+        // Everything except the pinned models stays honest.
         assert!(model_catalog()
             .iter()
-            .filter(|m| m.id != "whisper-base")
+            .filter(|m| m.id != "whisper-base" && m.id != "u2netp")
             .all(|m| !m.installable()));
         let mut manager = ModelManager::default();
         assert_eq!(

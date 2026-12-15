@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/ai_jobs.dart';
 import '../core/ai_voice.dart';
 import '../core/auto_caption.dart';
 import '../core/background_remove.dart';
@@ -20,6 +21,25 @@ import '../core/sidecar_factory.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
 
+/// Test seam only: when a fake runner is injected into [EditorScreen],
+/// FFmpeg stages are treated as already-done so widget tests can drive
+/// the runner. Production always uses the located-FFmpeg job factories.
+Future<ProcessHandle> _injectedRunnerStarter(
+  String executable,
+  List<String> args,
+) async => _DoneHandle();
+
+class _DoneHandle implements ProcessHandle {
+  @override
+  Stream<String> get stdoutLines => const Stream.empty();
+  @override
+  Stream<String> get stderrLines => const Stream.empty();
+  @override
+  Future<int> get exitCode async => 0;
+  @override
+  bool kill() => false;
+}
+
 class EditorScreen extends StatefulWidget {
   const EditorScreen({
     super.key,
@@ -31,6 +51,8 @@ class EditorScreen extends StatefulWidget {
     this.modelManager,
     this.whisperRunner,
     this.mattingRunner,
+    this.captionJob,
+    this.backgroundRemoveJob,
     this.ttsRunner,
     this.thumbnailProvider,
   });
@@ -63,6 +85,14 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the located ONNX matting
   /// sidecar runner, or honest unavailable with the env var to set.
   final MattingRunner? mattingRunner;
+
+  /// Injectable for tests; defaults to the located FFmpeg + whisper
+  /// auto-caption job (extraction + transcription end-to-end).
+  final AutoCaptionJob? captionJob;
+
+  /// Injectable for tests; defaults to the located FFmpeg + ONNX
+  /// matting background-removal job (extract + matte + composite).
+  final BackgroundRemoveJob? backgroundRemoveJob;
 
   /// Injectable for tests; defaults to the located ONNX TTS sidecar
   /// runner, or honest unavailable with the env var to set.
@@ -193,14 +223,33 @@ class _EditorScreenState extends State<EditorScreen> {
         },
       );
 
-  late final WhisperRunner _whisper =
-      widget.whisperRunner ?? createDefaultWhisperRunner();
+  late final AutoCaptionJob _captionJob =
+      widget.captionJob ??
+      (widget.whisperRunner != null
+          ? AutoCaptionJob(
+              ffmpegPath: 'ffmpeg',
+              starter: _injectedRunnerStarter,
+              whisper: widget.whisperRunner!,
+              wavPath: 'mm-cut-caption-audio.wav',
+              fileSize: (_) async => 1,
+            )
+          : createDefaultAutoCaptionJob());
   CaptionLanguage _captionLanguage = CaptionLanguage.auto;
   bool _captioning = false;
   String? _captionStatus;
 
-  late final MattingRunner _matting =
-      widget.mattingRunner ?? createDefaultMattingRunner();
+  late final BackgroundRemoveJob _bgJob =
+      widget.backgroundRemoveJob ??
+      (widget.mattingRunner != null
+          ? BackgroundRemoveJob(
+              ffmpegPath: 'ffmpeg',
+              starter: _injectedRunnerStarter,
+              matting: widget.mattingRunner!,
+              workDir: 'mm-cut-bg-work',
+              outputDir: 'mm-cut-output',
+              fileSize: (_) async => 1,
+            )
+          : createDefaultBackgroundRemoveJob());
   BackgroundStyle _bgStyle = BackgroundStyle.blur;
   bool _removingBg = false;
   String? _bgStatus;
@@ -1188,11 +1237,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _autoCaptionControls() {
-    final blocker = autoCaptionBlocker(
-      models: _models,
-      runner: _whisper,
-      clips: _clips,
-    );
+    final blocker = _captionJob.blocker(models: _models, clips: _clips);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1223,6 +1268,12 @@ class _EditorScreenState extends State<EditorScreen> {
           icon: const Icon(Icons.subtitles_outlined),
           label: Text(_captioning ? 'Generating…' : 'Generate captions'),
         ),
+        if (_captioning)
+          TextButton.icon(
+            onPressed: () => _captionJob.cancel(),
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: const Text('Cancel'),
+          ),
         const SizedBox(height: 8),
         Text(
           _captionStatus ??
@@ -1237,11 +1288,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _runAutoCaption() async {
-    final blocker = autoCaptionBlocker(
-      models: _models,
-      runner: _whisper,
-      clips: _clips,
-    );
+    final blocker = _captionJob.blocker(models: _models, clips: _clips);
     if (blocker != null) {
       _snack(blocker);
       return;
@@ -1255,12 +1302,12 @@ class _EditorScreenState extends State<EditorScreen> {
       if (modelPath == null) {
         throw StateError('Whisper model file missing from cache.');
       }
-      final cues = await _whisper.transcribe(
+      final cues = await _captionJob.run(
+        clips: List.of(_clips),
         modelPath: modelPath,
-        wavPath: 'mm-cut-caption-audio.wav',
         language: _captionLanguage,
-        onProgress: (stage) {
-          if (mounted) setState(() => _captionStatus = stage);
+        onProgress: (progress) {
+          if (mounted) setState(() => _captionStatus = progress.stage);
         },
       );
       if (!mounted) return;
@@ -1274,6 +1321,8 @@ class _EditorScreenState extends State<EditorScreen> {
       });
       _refreshSrt();
       _snack('Auto captions generated: ${cues.length} cues.');
+    } on AiJobCancelled {
+      if (mounted) setState(() => _captionStatus = 'Auto caption cancelled.');
     } catch (error) {
       if (mounted) {
         setState(() => _captionStatus = 'Auto caption failed: $error');
@@ -1285,11 +1334,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _backgroundRemoveControls() {
-    final blocker = backgroundRemoveBlocker(
-      models: _models,
-      runner: _matting,
-      clips: _clips,
-    );
+    final blocker = _bgJob.blocker(models: _models, clips: _clips);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1322,6 +1367,12 @@ class _EditorScreenState extends State<EditorScreen> {
           icon: const Icon(Icons.auto_fix_high_outlined),
           label: Text(_removingBg ? 'Removing…' : 'Remove background'),
         ),
+        if (_removingBg)
+          TextButton.icon(
+            onPressed: () => _bgJob.cancel(),
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: const Text('Cancel'),
+          ),
         const SizedBox(height: 8),
         Text(
           _bgStatus ??
@@ -1336,11 +1387,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _runBackgroundRemove() async {
-    final blocker = backgroundRemoveBlocker(
-      models: _models,
-      runner: _matting,
-      clips: _clips,
-    );
+    final blocker = _bgJob.blocker(models: _models, clips: _clips);
     if (blocker != null) {
       _snack(blocker);
       return;
@@ -1354,21 +1401,39 @@ class _EditorScreenState extends State<EditorScreen> {
       if (modelPath == null) {
         throw StateError('u2netp model file missing from cache.');
       }
-      final matteDir = await _matting.matte(
+      final index = _selected.clamp(0, _clips.length - 1);
+      final clip = _clips[index];
+      final settings = settingsFor(_aspect, _exportHeight);
+      final outputPath = await _bgJob.run(
+        clip: clip,
         modelPath: modelPath,
-        inputDir: 'mm-cut-bg-frames',
-        outputDir: 'mm-cut-bg-mattes',
-        onProgress: (stage) {
-          if (mounted) setState(() => _bgStatus = stage);
+        style: _bgStyle,
+        width: settings.width,
+        height: settings.height,
+        fps: settings.fps,
+        onProgress: (progress) {
+          if (mounted) setState(() => _bgStatus = progress.stage);
         },
       );
       if (!mounted) return;
       setState(() {
+        // The composited file replaces the selected clip on the
+        // timeline; its length is the clip's trimmed window.
+        _clips[index] = Clip(
+          id: '${clip.id}-bg-removed',
+          name: '${clip.name} (bg removed)',
+          sourcePath: outputPath,
+          sourceDuration: clip.duration,
+        );
         _bgStatus =
-            'Mattes ready in $matteDir — composite over '
-            '${_bgStyle.label} runs at export.';
+            'Background removed — clip replaced on the timeline '
+            '(${_bgStyle.label}). Output: $outputPath';
       });
-      _snack('Background mattes generated.');
+      _snack('Background removed.');
+    } on AiJobCancelled {
+      if (mounted) {
+        setState(() => _bgStatus = 'Background removal cancelled.');
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _bgStatus = 'Background removal failed: $error');

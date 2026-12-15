@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/auto_caption.dart';
+import '../core/background_remove.dart';
 import '../core/bridge_core_service.dart';
 import '../core/core_service.dart';
 import '../core/export_executor.dart';
@@ -26,6 +27,7 @@ class EditorScreen extends StatefulWidget {
     this.exportExecutor,
     this.modelManager,
     this.whisperRunner,
+    this.mattingRunner,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -52,6 +54,10 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the honest unavailable runner
   /// until a whisper.cpp sidecar is bundled per platform.
   final WhisperRunner? whisperRunner;
+
+  /// Injectable for tests; defaults to the honest unavailable runner
+  /// until an ONNX matting sidecar is bundled per platform.
+  final MattingRunner? mattingRunner;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -179,6 +185,12 @@ class _EditorScreenState extends State<EditorScreen> {
   CaptionLanguage _captionLanguage = CaptionLanguage.auto;
   bool _captioning = false;
   String? _captionStatus;
+
+  late final MattingRunner _matting =
+      widget.mattingRunner ?? const UnavailableMattingRunner();
+  BackgroundStyle _bgStyle = BackgroundStyle.blur;
+  bool _removingBg = false;
+  String? _bgStatus;
 
   double get _total => widget.core.totalDuration(_clips);
   Clip? get _selectedClip =>
@@ -1075,6 +1087,10 @@ class _EditorScreenState extends State<EditorScreen> {
           const SizedBox(height: 16),
           _autoCaptionControls(),
         ],
+        if (kind == AiJobKind.backgroundRemove) ...[
+          const SizedBox(height: 16),
+          _backgroundRemoveControls(),
+        ],
       ],
     );
   }
@@ -1173,6 +1189,101 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('Auto caption failed: $error');
     } finally {
       if (mounted) setState(() => _captioning = false);
+    }
+  }
+
+  Widget _backgroundRemoveControls() {
+    final blocker = backgroundRemoveBlocker(
+      models: _models,
+      runner: _matting,
+      clips: _clips,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Remove background',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final style in BackgroundStyle.values)
+              ChoiceChip(
+                label: Text(style.label),
+                selected: _bgStyle == style,
+                onSelected: _removingBg
+                    ? null
+                    : (_) => setState(() => _bgStyle = style),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          // Enabled only when the u2netp model is installed AND a real
+          // matting runner is available; otherwise the exact blocker
+          // is shown below. A matte is never fabricated.
+          onPressed: blocker == null && !_removingBg
+              ? _runBackgroundRemove
+              : null,
+          icon: const Icon(Icons.auto_fix_high_outlined),
+          label: Text(_removingBg ? 'Removing…' : 'Remove background'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _bgStatus ??
+              blocker ??
+              'Ready: frames are matted on-device and composited over '
+                  'the chosen background. Edges (hair, fingers) will '
+                  'not match a green screen.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _runBackgroundRemove() async {
+    final blocker = backgroundRemoveBlocker(
+      models: _models,
+      runner: _matting,
+      clips: _clips,
+    );
+    if (blocker != null) {
+      _snack(blocker);
+      return;
+    }
+    setState(() {
+      _removingBg = true;
+      _bgStatus = 'Extracting frames…';
+    });
+    try {
+      final modelPath = await _models.installedPathOf('u2netp');
+      if (modelPath == null) {
+        throw StateError('u2netp model file missing from cache.');
+      }
+      final matteDir = await _matting.matte(
+        modelPath: modelPath,
+        inputDir: 'mm-cut-bg-frames',
+        outputDir: 'mm-cut-bg-mattes',
+        onProgress: (stage) {
+          if (mounted) setState(() => _bgStatus = stage);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _bgStatus =
+            'Mattes ready in $matteDir — composite over '
+            '${_bgStyle.label} runs at export.';
+      });
+      _snack('Background mattes generated.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _bgStatus = 'Background removal failed: $error');
+      }
+      _snack('Background removal failed: $error');
+    } finally {
+      if (mounted) setState(() => _removingBg = false);
     }
   }
 

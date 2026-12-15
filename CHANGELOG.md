@@ -4,7 +4,30 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.3 in preparation
+## [Unreleased] — 0.1.4 in preparation
+
+### Added
+
+- Whisper base model pinned and installable: `ggml-base.bin`
+  (multilingual, Burmese + English) from the official whisper.cpp
+  HuggingFace host, verified firsthand 2026-12-15 — 147,951,465
+  bytes, SHA-256
+  `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`,
+  MIT license. The model manager now downloads/verifies/caches it for
+  real on native platforms (web preview stays honestly unavailable).
+- Auto-caption groundwork: FFmpeg 16 kHz mono WAV extraction plan,
+  whisper.cpp runner abstraction (process-backed + honest unavailable),
+  whisper JSON → caption cue parsing, language picker
+  (Auto/Burmese/English) and a Generate button gated on model
+  installed + runner available, with the exact blocker shown.
+  Smoke-verified in the dev VM: whisper.cpp built from source
+  transcribed its JFK sample correctly with the pinned model
+  (English; Burmese speech not yet smoke-tested). The whisper
+  sidecar binary is not bundled yet, so in-app transcription stays
+  honestly disabled until packaging lands.
+- Version aligned at 0.1.4 (app + Rust crate).
+
+## [0.1.3] — in preparation (previous unreleased)
 
 ### Added
 

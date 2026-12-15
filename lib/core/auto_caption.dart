@@ -158,15 +158,18 @@ abstract class WhisperRunner {
 /// Honest default until a whisper.cpp sidecar binary is bundled and
 /// verified per platform (next packaging step; see docs/ai-models.md).
 class UnavailableWhisperRunner implements WhisperRunner {
-  const UnavailableWhisperRunner();
+  const UnavailableWhisperRunner([this._status]);
+
+  final String? _status;
 
   @override
   bool get isAvailable => false;
 
   @override
   String get statusLabel =>
-      'Whisper runner not bundled yet — model download works, '
-      'transcription lands with the sidecar packaging step.';
+      _status ??
+      'Whisper runner not found — model download works, '
+          'transcription needs the whisper-cli sidecar.';
 
   @override
   Future<List<CaptionCue>> transcribe({

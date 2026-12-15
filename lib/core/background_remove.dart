@@ -189,15 +189,18 @@ abstract class MattingRunner {
 /// Honest default until an ONNX runtime sidecar is bundled and
 /// verified per platform (next packaging step; see docs/ai-models.md).
 class UnavailableMattingRunner implements MattingRunner {
-  const UnavailableMattingRunner();
+  const UnavailableMattingRunner([this._status]);
+
+  final String? _status;
 
   @override
   bool get isAvailable => false;
 
   @override
   String get statusLabel =>
-      'Matting runner not bundled yet — model download works, '
-      'background removal lands with the ONNX sidecar packaging step.';
+      _status ??
+      'Matting runner not found — model download works, '
+          'background removal needs the ONNX sidecar.';
 
   @override
   Future<String> matte({

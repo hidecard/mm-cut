@@ -20,8 +20,12 @@ import 'dart:io';
 
 import 'export_executor.dart';
 import 'ffmpeg_tools.dart';
+import 'sidecar.dart';
 
-/// Locates FFmpeg-family binaries on this machine.
+/// Locates FFmpeg-family binaries through the unified sidecar
+/// candidate order (`sidecar.dart`): user path, env override,
+/// `MM_CUT_SIDECAR_DIR`, bundled `sidecars/` (legacy `ffmpeg/`),
+/// then PATH.
 class FfmpegLocator {
   FfmpegLocator({this.userFfmpegPath, this.userFfprobePath});
 
@@ -34,11 +38,13 @@ class FfmpegLocator {
   /// Resolved path for [name] (`ffmpeg`/`ffprobe`), or null.
   String? locate(String name) {
     if (_cache.containsKey(name)) return _cache[name];
-    final candidates = ffmpegCandidatePaths(
-      name: name,
+    final tool = name == 'ffprobe' ? SidecarTool.ffprobe : SidecarTool.ffmpeg;
+    final candidates = sidecarCandidatePaths(
+      tool: tool,
       isWindows: Platform.isWindows,
       userPath: name == 'ffmpeg' ? userFfmpegPath : userFfprobePath,
-      envPath: Platform.environment['MM_CUT_${name.toUpperCase()}'],
+      envPath: Platform.environment[tool.envVar],
+      sidecarDir: Platform.environment[sidecarDirEnvVar],
       executableDir: File(Platform.resolvedExecutable).parent.path,
       pathEnv: Platform.environment['PATH'],
     );

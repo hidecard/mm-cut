@@ -180,15 +180,18 @@ abstract class TtsRunner {
 /// Honest default until an ONNX TTS sidecar is bundled and verified
 /// per platform (next packaging step; see docs/ai-models.md).
 class UnavailableTtsRunner implements TtsRunner {
-  const UnavailableTtsRunner();
+  const UnavailableTtsRunner([this._status]);
+
+  final String? _status;
 
   @override
   bool get isAvailable => false;
 
   @override
   String get statusLabel =>
-      'TTS runner not bundled yet — voice model download works, '
-      'synthesis lands with the ONNX sidecar packaging step.';
+      _status ??
+      'TTS runner not found — voice model download works, '
+          'synthesis needs the ONNX sidecar.';
 
   @override
   Future<String> synthesize({

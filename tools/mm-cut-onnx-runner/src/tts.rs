@@ -8,15 +8,18 @@
 //! durations/prosody/text, expands frames by duration, runs
 //! decoder(prosody, text, style) -> audio, and writes a real
 //! 24 kHz PCM16 WAV. Input/output names are read from the graphs;
-//! tensors are matched by shape, and any mismatch is an honest
-//! error, never fabricated audio.
+//! encoder outputs are matched by name (durations is int64,
+//! prosody/text are f32), and any mismatch is an honest error,
+//! never fabricated audio.
 //!
 //! Long text is split into <=200-char pieces like upstream
 //! `synthesize.py`, synthesized piece by piece with 0.2 s of silence
 //! between pieces; a piece over the 508-token context is an error.
 
 use crate::g2p::{needs_frontend, phonemize_text, split_speech};
-use crate::nara::{expand_frames, parse_voice_json, style_for_length, tokenize_phonemes};
+use crate::nara::{
+    durations_i64_to_f32, expand_frames, parse_voice_json, style_for_length, tokenize_phonemes,
+};
 use crate::{encode_wav_pcm16, TtsArgs};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -102,6 +105,11 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
             enc_inputs.len()
         ));
     }
+    let enc_outputs: Vec<String> = encoder
+        .outputs()
+        .iter()
+        .map(|o| o.name().to_owned())
+        .collect();
     let mut decoder = ort::session::Session::builder(&env)
         .and_then(|mut b| b.commit_from_file(dir.join("decoder.onnx")))
         .map_err(|e| format!("cannot load decoder.onnx: {e}"))?;
@@ -140,23 +148,44 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
             ])
             .map_err(|e| format!("encoder inference failed: {e}"))?;
 
-        // Match encoder outputs by shape: durations [T] (or [1,T]),
-        // prosody [1,640,T], text [1,512,T].
+        // Match encoder outputs by name (verified graph:
+        // durations tensor(int64) [1,T], prosody float [1,640,T],
+        // text float [1,512,T]). Durations are int64 repeat counts,
+        // NOT f32 — extracting them as f32 was the v0.1.26 bug.
         let t = tokens.len();
         let (mut durations, mut prosody, mut text_frames) = (None, None, None);
-        for i in 0..enc_out.len() {
-            let (shape, data) = enc_out[i]
-                .try_extract_tensor::<f32>()
-                .map_err(|e| format!("cannot read encoder output {i}: {e}"))?;
-            let dims: Vec<i64> = shape.iter().copied().collect();
-            match dims.as_slice() {
-                [n] if *n as usize == t => durations = Some(data.to_vec()),
-                [1, n] if *n as usize == t => durations = Some(data.to_vec()),
-                [1, 640, n] if *n as usize == t => prosody = Some(data.to_vec()),
-                [1, 512, n] if *n as usize == t => text_frames = Some(data.to_vec()),
+        for (i, name) in enc_outputs.iter().enumerate() {
+            match name.as_str() {
+                "durations" => {
+                    let (shape, data) = enc_out[i]
+                        .try_extract_tensor::<i64>()
+                        .map_err(|e| format!("cannot read encoder durations output: {e}"))?;
+                    let dims: Vec<i64> = shape.iter().copied().collect();
+                    if dims != [1, t as i64] && dims != [t as i64] {
+                        return Err(format!(
+                            "unexpected durations shape {dims:?} for {t} tokens"
+                        ));
+                    }
+                    durations = Some(durations_i64_to_f32(data));
+                }
+                "prosody" | "text" => {
+                    let channels = if name == "prosody" { 640 } else { 512 };
+                    let (shape, data) = enc_out[i]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| format!("cannot read encoder {name} output: {e}"))?;
+                    let dims: Vec<i64> = shape.iter().copied().collect();
+                    if dims != [1, channels, t as i64] {
+                        return Err(format!("unexpected {name} shape {dims:?} for {t} tokens"));
+                    }
+                    if name == "prosody" {
+                        prosody = Some(data.to_vec());
+                    } else {
+                        text_frames = Some(data.to_vec());
+                    }
+                }
                 _ => {
                     return Err(format!(
-                        "unexpected encoder output shape {dims:?} for {t} tokens"
+                        "unexpected encoder output '{name}' (expected durations/prosody/text)"
                     ))
                 }
             }

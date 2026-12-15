@@ -335,6 +335,14 @@ pub fn tokenize_phonemes(meta: &VoiceMeta, text: &str) -> Result<Vec<i64>, Strin
     Ok(ids)
 }
 
+/// Convert the encoder `durations` output (int64 repeat counts,
+/// one per token) to the f32 durations `expand_frames` takes.
+/// Negative counts are clamped to 0 (expand_frames then applies
+/// its min-1 repeat), never wrapped or fabricated.
+pub fn durations_i64_to_f32(durations: &[i64]) -> Vec<f32> {
+    durations.iter().map(|d| (*d).max(0) as f32).collect()
+}
+
 /// Expand a `[channels, T]` frame tensor to `[channels, F]` by
 /// repeating each frame `round(duration)` times (min 1), the
 /// Kokoro duration-expansion step between encoder and decoder.
@@ -422,5 +430,16 @@ mod tests {
         let out = expand_frames(&frames, 2, &[1.0, 2.4, 0.2]).unwrap();
         assert_eq!(out, vec![1.0, 2.0, 2.0, 3.0, 10.0, 20.0, 20.0, 30.0]);
         assert!(expand_frames(&frames, 2, &[1.0]).is_err());
+    }
+
+    #[test]
+    fn converts_i64_durations() {
+        // Encoder durations are int64 repeat counts (verified graph:
+        // durations tensor(int64) [1,tokens]); negatives clamp to 0.
+        assert_eq!(
+            durations_i64_to_f32(&[1, 3, 0, -2, 12]),
+            vec![1.0, 3.0, 0.0, 0.0, 12.0]
+        );
+        assert!(durations_i64_to_f32(&[]).is_empty());
     }
 }

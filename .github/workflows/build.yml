@@ -45,6 +45,11 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: ONNX runner skeleton format + test (no ort feature)
+        working-directory: tools/mm-cut-onnx-runner
+        run: |
+          cargo fmt --check
+          cargo test --offline
 
   build-web:
     name: Build web
@@ -198,12 +203,71 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-sidecars:
+    name: Build whisper sidecar (${{ matrix.os_label }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            os_label: windows
+          - runner: ubuntu-latest
+            os_label: linux
+          - runner: macos-latest
+            os_label: macos
+    env:
+      WHISPER_TAG: v1.9.6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone whisper.cpp
+        shell: bash
+        run: git clone --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp.git whisper-src
+      - name: Build whisper-cli (static, Release)
+        shell: bash
+        run: |
+          cmake -S whisper-src -B whisper-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+          cmake --build whisper-build --config Release --target whisper-cli -j 4
+      - name: Package sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sidecars
+          cp whisper-src/LICENSE sidecars/whisper.cpp-LICENSE.txt
+          if [ -f whisper-build/bin/Release/whisper-cli.exe ]; then
+            cp whisper-build/bin/Release/whisper-cli.exe sidecars/
+          elif [ -f whisper-build/bin/Release/whisper-cli ]; then
+            cp whisper-build/bin/Release/whisper-cli sidecars/
+          elif [ -f whisper-build/bin/whisper-cli.exe ]; then
+            cp whisper-build/bin/whisper-cli.exe sidecars/
+          else
+            cp whisper-build/bin/whisper-cli sidecars/
+          fi
+          ls -la sidecars
+      - name: Zip sidecar (Windows)
+        if: matrix.os_label == 'windows'
+        shell: pwsh
+        run: Compress-Archive -Path sidecars -DestinationPath "mm-cut-sidecars-${{ matrix.os_label }}.zip"
+      - name: Zip sidecar (Unix)
+        if: matrix.os_label != 'windows'
+        shell: bash
+        run: zip -r "mm-cut-sidecars-${{ matrix.os_label }}.zip" sidecars
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-cut-sidecars-${{ matrix.os_label }}
+          path: mm-cut-sidecars-${{ matrix.os_label }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
   release-assets:
     name: Attach assets to release
     # Run even if one platform build failed, so the platforms that did
     # build still reach the release; the run itself stays red.
     if: always() && startsWith(github.ref, 'refs/tags/v')
-    needs: [build-web, build-android, build-windows, build-linux, build-macos]
+    needs: [build-web, build-android, build-windows, build-linux, build-macos, build-sidecars]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -226,6 +290,11 @@ jobs:
           [ -f mm-cut-windows.zip ] && mv mm-cut-windows.zip "mm-cut-windows-${TAG}.zip"
           [ -f mm-cut-linux.tar.gz ] && mv mm-cut-linux.tar.gz "mm-cut-linux-${TAG}.tar.gz"
           [ -f mm-cut-macos.zip ] && mv mm-cut-macos.zip "mm-cut-macos-${TAG}.zip"
+          for os in windows linux macos; do
+            if [ -f "mm-cut-sidecars-${os}.zip" ]; then
+              mv "mm-cut-sidecars-${os}.zip" "mm-cut-sidecars-${os}-${TAG}.zip"
+            fi
+          done
           sha256sum mm-cut-* > SHA256SUMS
           cat SHA256SUMS
           if ! gh release view "$TAG" >/dev/null 2>&1; then

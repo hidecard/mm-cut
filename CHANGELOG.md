@@ -4,6 +4,25 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.34] — 2026-12-16
+
+### Fixed
+
+- Phone (v0.1.33 test): AI Voice (and matting) died with
+  CANNOT LINK EXECUTABLE — `libmm_cut_tts.so` could not locate
+  the `basic_ostringstream` vtable in the staged
+  `libc++_shared.so`. The ort prebuilt was built with a
+  different NDK than the CI runner's, so its shared STL lacked
+  symbols the prebuilt references. libc++ is now static-linked
+  into the Android ONNX runners (`ORT_CXX_STDLIB=""` stops
+  ort-sys linking `c++_shared`; whole-archive
+  `libc++_static.a` + `libc++abi.a`), no `libc++_shared.so` is
+  staged, and CI fails if any sidecar NEEDs it or has
+  undefined libc++ (`__ndk1`) symbols.
+- Landscape phones: the preview status line overlapped the
+  play pill; it now only shows when the screen is at least
+  600px tall as well as wide.
+
 ## [0.1.33] — 2026-12-15
 
 ### Fixed

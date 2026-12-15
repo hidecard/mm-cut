@@ -10,8 +10,12 @@
 //! parses and validates everything, then refuses with a clear
 //! message — it never fakes a matte or a voice.
 
+pub mod nara;
+
 #[cfg(feature = "ort")]
 pub mod matting;
+#[cfg(feature = "ort")]
+pub mod tts;
 
 /// U²-Net portable input size (square).
 pub const U2NETP_INPUT: usize = 320;

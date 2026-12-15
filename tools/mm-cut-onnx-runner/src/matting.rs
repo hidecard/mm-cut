@@ -19,7 +19,12 @@ fn decode_png_rgb(path: &Path) -> Result<(Vec<u8>, usize, usize), String> {
     let mut reader = decoder
         .read_info()
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let mut buf = vec![
+        0u8;
+        reader
+            .output_buffer_size()
+            .ok_or_else(|| format!("{}: unknown PNG output size", path.display()))?
+    ];
     let info = reader
         .next_frame(&mut buf)
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -94,7 +99,7 @@ pub fn run_matting(args: &MattingArgs) -> Result<usize, String> {
     // ort 2.0.0-rc.15 API (pinned exactly in Cargo.toml):
     // Session::builder takes &Environment from ort::init().
     let mut session = ort::session::Session::builder(&env)
-        .and_then(|b| b.commit_from_file(&args.model))
+        .and_then(|mut b| b.commit_from_file(&args.model))
         .map_err(|e| format!("cannot load model {}: {e}", args.model))?;
     // Use the model's own first input name instead of assuming one.
     let input_name = session

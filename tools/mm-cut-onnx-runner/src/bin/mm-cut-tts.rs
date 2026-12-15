@@ -22,6 +22,20 @@ fn main() -> ExitCode {
         eprintln!("mm-cut-tts: {blocker}");
         return ExitCode::from(3);
     }
-    eprintln!("mm-cut-tts: inference wiring not verified yet");
+    #[cfg(feature = "ort")]
+    match mm_cut_onnx_runner::tts::run_tts(&parsed) {
+        Ok(samples) => {
+            println!(
+                "mm-cut-tts: wrote {} ({samples} samples)",
+                parsed.output_wav
+            );
+            return ExitCode::SUCCESS;
+        }
+        Err(e) => {
+            eprintln!("mm-cut-tts: {e}");
+            return ExitCode::from(1);
+        }
+    }
+    #[cfg(not(feature = "ort"))]
     ExitCode::from(3)
 }

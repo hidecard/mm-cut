@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/ai_jobs.dart';
+import '../core/app_paths.dart';
 import '../core/ai_voice.dart';
 import '../core/auto_caption.dart';
 import '../core/background_remove.dart';
@@ -3266,7 +3267,9 @@ class _EditorScreenState extends State<EditorScreen> {
         throw StateError('${_voice.label} voice file missing from cache.');
       }
       _voiceCounter++;
-      final wavPath = 'mm-cut-voice-$_voiceCounter.wav';
+      final wavPath = appSupportDir != null
+          ? '$appSupportDir/mm-cut-voice-$_voiceCounter.wav'
+          : 'mm-cut-voice-$_voiceCounter.wav';
       await _tts.synthesize(
         modelPath: modelPath,
         voiceId: _voice.id,
@@ -3431,10 +3434,13 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
     }
+    final exportPath = appExportDir != null
+        ? '$appExportDir/mm-cut-export.mp4'
+        : 'mm-cut-export.mp4';
     final plan = await _gateway.exportPlan(
       _clips,
       _settings,
-      'mm-cut-export.mp4',
+      exportPath,
       burnInSrtPath: burnInSrtPath,
     );
     if (!mounted) return;

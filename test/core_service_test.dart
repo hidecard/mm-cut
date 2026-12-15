@@ -164,10 +164,16 @@ void main() {
   });
 
   test('model manager rejects unknown ids, honest for known ids', () async {
-    const manager = EmptyModelManager();
+    final manager = LocalModelManager(
+      downloader: const UnavailableModelDownloader(),
+      storage: InMemoryModelStorage(),
+    );
     expect(() => manager.stateOf('nope'), throwsArgumentError);
     expect(manager.stateOf('whisper-base'), ModelState.notInstalled);
+    // Whisper base is pinned now; with no downloader wired the install
+    // fails honestly instead of pretending. Unpinned entries refuse.
     await expectLater(manager.install('whisper-base'), throwsStateError);
+    await expectLater(manager.install('whisper-small'), throwsStateError);
     await expectLater(manager.install('nope'), throwsArgumentError);
   });
 

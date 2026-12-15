@@ -1,0 +1,243 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mm_cut/core/media_import.dart';
+import 'package:mm_cut/core/model_manager.dart';
+import 'package:mm_cut/core/models.dart';
+import 'package:mm_cut/core/sha256.dart';
+
+class _FakeDownloader implements ModelDownloader {
+  _FakeDownloader(this.chunks, {this.error});
+
+  final List<List<int>> chunks;
+  final Object? error;
+  Uri? requestedUrl;
+
+  @override
+  Stream<List<int>> download(Uri url) async* {
+    requestedUrl = url;
+    if (error != null) throw error!;
+    for (final chunk in chunks) {
+      yield chunk;
+    }
+  }
+}
+
+ModelSpec _testSpec({String? sha256, int? sizeBytes = 3}) => ModelSpec(
+  id: 'test-model',
+  job: AiJobKind.autoCaption,
+  displayName: 'Test model',
+  fileName: 'test.bin',
+  approxSizeMb: 1,
+  license: 'MIT',
+  commercialUseAllowed: true,
+  downloadUrl: 'https://example.invalid/test.bin',
+  // SHA-256 of "abc".
+  sha256:
+      sha256 ??
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  sizeBytes: sizeBytes,
+);
+
+void main() {
+  group('sha256 known-answer vectors', () {
+    test('empty, abc, long message, million a', () {
+      expect(
+        sha256Hex(const []),
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      );
+      expect(
+        sha256Hex(utf8.encode('abc')),
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      );
+      expect(
+        sha256Hex(
+          utf8.encode(
+            'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq',
+          ),
+        ),
+        '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+      );
+      expect(
+        sha256Hex(List.filled(1000000, 0x61)),
+        'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0',
+      );
+    });
+  });
+
+  group('LocalModelManager', () {
+    test('whisper base is pinned; the rest stay honestly unpinned', () {
+      final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
+      expect(base.installable, isTrue);
+      expect(base.unavailableReason, isNull);
+      expect(base.sizeBytes, 147951465);
+      expect(
+        base.sha256,
+        '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
+      );
+      expect(
+        base.downloadUrl,
+        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
+      );
+      expect(base.cachePath, 'models/whisper-base/ggml-base.bin');
+      final rest = modelCatalog.where((m) => m.id != 'whisper-base');
+      expect(rest.every((m) => !m.installable), isTrue);
+      expect(rest.every((m) => m.unavailableReason != null), isTrue);
+    });
+
+    test(
+      'install flow against a local fixture with the pinned shape',
+      () async {
+        // Same install path the real 148 MB model takes, with fixture
+        // bytes standing in for the download (never the real file in CI).
+        final payload = utf8.encode('ggml-fixture-bytes');
+        final spec = ModelSpec(
+          id: 'whisper-base',
+          job: AiJobKind.autoCaption,
+          displayName: 'fixture',
+          fileName: 'ggml-base.bin',
+          approxSizeMb: 148,
+          license: 'MIT',
+          commercialUseAllowed: true,
+          downloadUrl: 'https://example.invalid/ggml-base.bin',
+          sha256: sha256Hex(payload),
+          sizeBytes: payload.length,
+        );
+        final storage = InMemoryModelStorage();
+        final manager = LocalModelManager(
+          downloader: _FakeDownloader([payload]),
+          storage: storage,
+          catalog: [spec],
+        );
+        await manager.install('whisper-base');
+        expect(manager.stateOf('whisper-base'), ModelState.installed);
+        expect(
+          await manager.installedPathOf('whisper-base'),
+          'models/whisper-base/ggml-base.bin',
+        );
+        expect(await storage.read(spec.cachePath), payload);
+      },
+    );
+
+    test('install happy path: download, progress, verify, cache', () async {
+      final storage = InMemoryModelStorage();
+      final downloader = _FakeDownloader([utf8.encode('a'), utf8.encode('bc')]);
+      final states = <ModelState>[];
+      late LocalModelManager manager;
+      manager = LocalModelManager(
+        downloader: downloader,
+        storage: storage,
+        catalog: [_testSpec()],
+        onStateChanged: (id) => states.add(manager.stateOf(id)),
+      );
+
+      await manager.install('test-model');
+
+      expect(
+        downloader.requestedUrl.toString(),
+        'https://example.invalid/test.bin',
+      );
+      expect(manager.stateOf('test-model'), ModelState.installed);
+      expect(states, contains(ModelState.downloading));
+      expect(states, contains(ModelState.verifying));
+      expect(
+        await manager.installedPathOf('test-model'),
+        'models/test-model/test.bin',
+      );
+      expect(
+        await storage.read('models/test-model/test.bin'),
+        utf8.encode('abc'),
+      );
+
+      // Re-install is a no-op; remove resets to notInstalled.
+      await manager.install('test-model');
+      await manager.remove('test-model');
+      expect(manager.stateOf('test-model'), ModelState.notInstalled);
+      expect(await storage.exists('models/test-model/test.bin'), isFalse);
+    });
+
+    test('checksum mismatch fails, discards bytes, can retry', () async {
+      final storage = InMemoryModelStorage();
+      final manager = LocalModelManager(
+        downloader: _FakeDownloader([utf8.encode('xyz')]),
+        storage: storage,
+        catalog: [_testSpec()],
+      );
+
+      await expectLater(manager.install('test-model'), throwsStateError);
+      expect(manager.stateOf('test-model'), ModelState.failed);
+      expect(manager.failureOf('test-model'), contains('SHA-256 mismatch'));
+      expect(await storage.exists('models/test-model/test.bin'), isFalse);
+    });
+
+    test('download error lands in failed with reason', () async {
+      final manager = LocalModelManager(
+        downloader: _FakeDownloader(const [], error: StateError('offline')),
+        storage: InMemoryModelStorage(),
+        catalog: [_testSpec()],
+      );
+      await expectLater(manager.install('test-model'), throwsStateError);
+      expect(manager.stateOf('test-model'), ModelState.failed);
+      expect(manager.failureOf('test-model'), contains('offline'));
+    });
+
+    test('unknown model id is rejected everywhere', () async {
+      final manager = LocalModelManager(
+        downloader: const UnavailableModelDownloader(),
+        storage: InMemoryModelStorage(),
+      );
+      expect(() => manager.stateOf('nope'), throwsArgumentError);
+      expect(() => manager.progressOf('nope'), throwsArgumentError);
+      await expectLater(manager.install('nope'), throwsArgumentError);
+      await expectLater(manager.remove('nope'), throwsArgumentError);
+    });
+
+    test('unpinned entry install refuses with reason', () async {
+      final manager = LocalModelManager(
+        downloader: const UnavailableModelDownloader(),
+        storage: InMemoryModelStorage(),
+      );
+      await expectLater(
+        manager.install('mms-tts-mya'),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('not installable yet'),
+          ),
+        ),
+      );
+      expect(manager.stateOf('mms-tts-mya'), ModelState.notInstalled);
+    });
+  });
+
+  group('media import prep', () {
+    test('kind classification by extension', () {
+      expect(mediaKindForPath('/x/clip.MP4'), MediaKind.video);
+      expect(mediaKindForPath('song.mp3'), MediaKind.audio);
+      expect(mediaKindForPath('photo.jpeg'), MediaKind.image);
+      expect(mediaKindForPath('notes.txt'), MediaKind.unknown);
+      expect(mediaKindForPath('noext'), MediaKind.unknown);
+    });
+
+    test('clip only from real probed duration, never fabricated', () {
+      final source = MediaSource(path: '/movies/intro.mp4');
+      expect(source.name, 'intro.mp4');
+      expect(() => clipFromSource(source, null, id: 'c1'), throwsStateError);
+      expect(() => clipFromSource(source, 0, id: 'c1'), throwsStateError);
+      final clip = clipFromSource(source, 12.5, id: 'c1');
+      expect(clip.sourceDuration, 12.5);
+      expect(clip.isDemo, isFalse);
+    });
+
+    test('unavailable picker/probe are honest', () async {
+      const picker = UnavailableMediaPicker();
+      await expectLater(picker.pickVideo(), throwsStateError);
+      const probe = UnavailableMediaProbe();
+      expect(
+        await probe.probeDurationSeconds(MediaSource(path: '/x.mp4')),
+        isNull,
+      );
+    });
+  });
+}

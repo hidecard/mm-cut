@@ -1,0 +1,7 @@
+# Copy to android/key.properties (gitignored — never commit the
+# real file or the keystore) and fill in your release keystore.
+# See docs/signing.md.
+storeFile=/absolute/path/to/mm-cut-release.keystore
+storePassword=change-me
+keyAlias=mm-cut
+keyPassword=change-me

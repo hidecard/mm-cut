@@ -97,9 +97,17 @@ const List<ModelSpec> modelCatalog = [
     job: AiJobKind.autoCaption,
     displayName: 'Whisper small (better Burmese accuracy, slower)',
     fileName: 'ggml-small.bin',
-    approxSizeMb: 250,
+    approxSizeMb: 488,
     license: 'MIT',
     commercialUseAllowed: true,
+    // Pinned 2026-12-15 from the official whisper.cpp model host and
+    // verified firsthand: downloaded 487,601,967 bytes, ggml magic,
+    // SHA-256 below, HF repo card license MIT. Optional upgrade for
+    // Burmese captions; base stays the default. See docs/ai-models.md.
+    downloadUrl:
+        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin',
+    sha256: '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b',
+    sizeBytes: 487601967,
   ),
   ModelSpec(
     id: 'u2netp',

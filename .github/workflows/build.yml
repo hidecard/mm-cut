@@ -661,7 +661,10 @@ jobs:
           READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           for f in whisper-build/bin/whisper-cli ffmpeg-out/bin/ffmpeg ffmpeg-out/bin/ffprobe tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
             echo "== $f"; "$READELF" -d "$f" | grep NEEDED || true
-            bad=$("$READELF" -d "$f" | grep -o '\[.*\]' | tr -d '[]' | grep -vE '^(libc|libm|libdl|liblog|libstdc\+\+|libandroid|libz)\.so$' || true)
+            # libc++_shared.so is allowlisted: the ort prebuilt needs
+            # the shared STL, so it is staged into jniLibs alongside
+            # the sidecars (same nativeLibraryDir, linker finds it).
+            bad=$("$READELF" -d "$f" | grep -o '\[.*\]' | tr -d '[]' | grep -vE '^(libc|libm|libdl|liblog|libstdc\+\+|libandroid|libz|libc\+\+_shared)\.so$' || true)
             if [ -n "$bad" ]; then echo "Non-system NEEDED in $f: $bad"; exit 1; fi
           done
       - name: Package as jniLibs lib*.so
@@ -678,6 +681,12 @@ jobs:
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts jni-out/libmm_cut_tts.so
           # ONNX Runtime shared lib, if the ort build produced one.
           find tools/mm-cut-onnx-runner/target/aarch64-linux-android/release -maxdepth 1 -name 'libonnxruntime*.so' -exec cp {} jni-out/ \; || true
+          # Shared C++ STL from the NDK: mm-cut-matting/tts NEEDED
+          # libc++_shared.so (ort prebuilt). Staged in the same
+          # jniLibs dir so it lands in nativeLibraryDir next to the
+          # sidecar executables and the linker resolves it at exec.
+          cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" jni-out/
+          ls -la jni-out/libc++_shared.so
           file jni-out/*
           ls -la jni-out
       - uses: actions/upload-artifact@v4

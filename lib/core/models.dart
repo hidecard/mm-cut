@@ -138,6 +138,138 @@ const List<({String label, String text})> textTemplates = [
 double cleanFreezeDuration(double v) =>
     v.isFinite ? v.clamp(0.5, 10.0).toDouble() : 2.0;
 
+double cleanKeyframeScale(double v) =>
+    v.isFinite ? v.clamp(0.25, 3.0).toDouble() : 1.0;
+double cleanKeyframeOffset(double v) =>
+    v.isFinite ? v.clamp(-1.0, 1.0).toDouble() : 0.0;
+double cleanKeyframeOpacity(double v) =>
+    v.isFinite ? v.clamp(0.0, 1.0).toDouble() : 1.0;
+
+/// One free keyframe on a clip: at [time] seconds into the clip's
+/// timeline duration, the frame is scaled by [scale], shifted by
+/// [offsetX]/[offsetY] (fractions of frame width/height, positive =
+/// right/down) and shown at [opacity] over black. Values between
+/// keyframes interpolate linearly; before the first / after the
+/// last point the nearest value holds. Export renders this with
+/// FFmpeg `scale(eval=frame)` + animated `crop` (and `geq` for
+/// varying opacity); preview applies the same interpolation as a
+/// transform + opacity. A single point is a static transform.
+class Keyframe {
+  Keyframe({
+    required double time,
+    double scale = 1,
+    double offsetX = 0,
+    double offsetY = 0,
+    double opacity = 1,
+  }) : time = time.isFinite && time > 0 ? time : 0,
+       scale = cleanKeyframeScale(scale),
+       offsetX = cleanKeyframeOffset(offsetX),
+       offsetY = cleanKeyframeOffset(offsetY),
+       opacity = cleanKeyframeOpacity(opacity);
+
+  double time;
+  double scale;
+  double offsetX;
+  double offsetY;
+  double opacity;
+
+  Keyframe copy() => Keyframe(
+    time: time,
+    scale: scale,
+    offsetX: offsetX,
+    offsetY: offsetY,
+    opacity: opacity,
+  );
+
+  bool get isIdentity =>
+      scale == 1 && offsetX == 0 && offsetY == 0 && opacity == 1;
+}
+
+/// Keyframes sorted by time, near-duplicate times (<1ms) collapsed
+/// keeping the last one added at that time.
+List<Keyframe> sortedKeyframes(List<Keyframe> keyframes) {
+  final sorted = [...keyframes]..sort((a, b) => a.time.compareTo(b.time));
+  final out = <Keyframe>[];
+  for (final k in sorted) {
+    if (out.isNotEmpty && (k.time - out.last.time).abs() < 0.001) {
+      out[out.length - 1] = k;
+    } else {
+      out.add(k);
+    }
+  }
+  return out;
+}
+
+/// Interpolated keyframe values at [t] seconds into the clip.
+/// Returns identity values when there are no keyframes.
+({double scale, double offsetX, double offsetY, double opacity}) keyframeAt(
+  List<Keyframe> keyframes,
+  double t,
+) {
+  final ks = sortedKeyframes(keyframes);
+  if (ks.isEmpty || !t.isFinite) {
+    return (scale: 1, offsetX: 0, offsetY: 0, opacity: 1);
+  }
+  ({double scale, double offsetX, double offsetY, double opacity}) of(
+    Keyframe k,
+  ) => (
+    scale: cleanKeyframeScale(k.scale),
+    offsetX: cleanKeyframeOffset(k.offsetX),
+    offsetY: cleanKeyframeOffset(k.offsetY),
+    opacity: cleanKeyframeOpacity(k.opacity),
+  );
+  if (t <= ks.first.time) return of(ks.first);
+  if (t >= ks.last.time) return of(ks.last);
+  for (var i = 0; i + 1 < ks.length; i++) {
+    final a = ks[i];
+    final b = ks[i + 1];
+    if (t >= a.time && t <= b.time) {
+      final span = b.time - a.time;
+      final f = span <= 0 ? 0.0 : (t - a.time) / span;
+      double lerp(double x, double y) => x + (y - x) * f;
+      return (
+        scale: lerp(a.scale, b.scale),
+        offsetX: lerp(a.offsetX, b.offsetX),
+        offsetY: lerp(a.offsetY, b.offsetY),
+        opacity: lerp(a.opacity, b.opacity),
+      );
+    }
+  }
+  return of(ks.last);
+}
+
+/// Split keyframes at clip-local [offset] for clip splitting: the
+/// left half keeps points up to the cut, the right half gets later
+/// points shifted to its own timeline, and both get the
+/// interpolated boundary value so motion stays continuous.
+({List<Keyframe> left, List<Keyframe> right}) splitKeyframes(
+  List<Keyframe> keyframes,
+  double offset,
+) {
+  final ks = sortedKeyframes(keyframes);
+  if (ks.isEmpty) return (left: const [], right: const []);
+  final at = keyframeAt(ks, offset);
+  Keyframe boundary(double time) => Keyframe(
+    time: time,
+    scale: at.scale,
+    offsetX: at.offsetX,
+    offsetY: at.offsetY,
+    opacity: at.opacity,
+  );
+  return (
+    left: [
+      for (final k in ks)
+        if (k.time < offset - 0.001) k.copy(),
+      boundary(offset),
+    ],
+    right: [
+      boundary(0),
+      for (final k in ks)
+        if (k.time > offset + 0.001) k.copy()..time = k.time - offset,
+    ],
+  );
+}
+
 /// Basic keyframe-style animation preset per clip, rendered in
 /// export with FFmpeg `zoompan` (slow zoom across the whole clip).
 /// This is a preset, not a free keyframe editor — the UI says so.
@@ -273,7 +405,9 @@ class Clip {
     double freezeDuration = 2,
     this.noiseReduction = false,
     this.animation = AnimationPreset.none,
-  }) : speed = cleanSpeed(speed),
+    List<Keyframe>? keyframes,
+  }) : keyframes = keyframes ?? [],
+       speed = cleanSpeed(speed),
        transitionDuration = cleanTransitionDuration(transitionDuration),
        freezeDuration = cleanFreezeDuration(freezeDuration),
        imageDuration = cleanImageDuration(imageDuration),
@@ -365,6 +499,10 @@ class Clip {
   /// `zoompan`, preview scale). Basic keyframe preset only.
   AnimationPreset animation;
 
+  /// Free keyframes (scale/position/opacity over clip time).
+  /// Applied after the zoom preset in export and preview.
+  List<Keyframe> keyframes;
+
   bool get isImage => kind == ClipKind.image;
   bool get isFrozen => freezeFrame && !isImage;
 
@@ -412,6 +550,7 @@ class Clip {
     double? freezeDuration,
     bool? noiseReduction,
     AnimationPreset? animation,
+    List<Keyframe>? keyframes,
   }) {
     return Clip(
       id: id ?? this.id,
@@ -441,6 +580,7 @@ class Clip {
       freezeDuration: freezeDuration ?? this.freezeDuration,
       noiseReduction: noiseReduction ?? this.noiseReduction,
       animation: animation ?? this.animation,
+      keyframes: keyframes ?? [for (final k in this.keyframes) k.copy()],
     );
   }
 }

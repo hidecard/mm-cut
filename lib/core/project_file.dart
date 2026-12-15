@@ -124,6 +124,16 @@ class MmCutProject {
           'freezeDuration': c.freezeDuration,
           'noiseReduction': c.noiseReduction,
           'animation': c.animation.name,
+          'keyframes': [
+            for (final k in c.keyframes)
+              {
+                'time': k.time,
+                'scale': k.scale,
+                'offsetX': k.offsetX,
+                'offsetY': k.offsetY,
+                'opacity': k.opacity,
+              },
+          ],
         },
     ],
     'cues': [
@@ -226,6 +236,18 @@ class MmCutProject {
           freezeDuration: numOf(raw['freezeDuration'], 2),
           noiseReduction: raw['noiseReduction'] == true,
           animation: AnimationPreset.fromName(raw['animation']?.toString()),
+          keyframes: [
+            if (raw['keyframes'] is List)
+              for (final k in raw['keyframes'] as List)
+                if (k is Map)
+                  Keyframe(
+                    time: numOf(k['time'], 0),
+                    scale: numOf(k['scale'], 1),
+                    offsetX: numOf(k['offsetX'], 0),
+                    offsetY: numOf(k['offsetY'], 0),
+                    opacity: numOf(k['opacity'], 1),
+                  ),
+          ],
         ),
       );
     }

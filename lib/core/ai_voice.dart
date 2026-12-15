@@ -14,16 +14,14 @@ import 'models.dart';
 /// - The job refuses when the text is empty, the voice model is not
 ///   installed, or no TTS runner is available, with the exact reason.
 ///   It never fabricates audio or a clip duration.
-/// - The Nara Mini v1 "Shoon" voice package is pinned + installable
-///   (verified download, SHA-256, Apache-2.0 LICENSE + NOTICE checked
-///   — see docs/ai-models.md), but the ONNX TTS sidecar is not bundled
-///   yet, so Generate stays honestly disabled until packaging lands.
+/// - All four Nara Mini v1 voice packages are pinned + installable
+///   (each verified download, SHA-256 vs upstream SHA256SUMS,
+///   Apache-2.0 LICENSE + NOTICE checked — see docs/ai-models.md).
 /// - Meta MMS-TTS Burmese stays flagged CC BY-NC (non-commercial) and
 ///   is never the default voice in a public/commercial build.
 
-/// The four preset Nara Mini v1 voices. Only [shoon] is pinned in the
-/// catalog so far (downloaded + SHA-256-verified firsthand); the other
-/// packages are added the same verified way before they can install.
+/// The four preset Nara Mini v1 voices, all pinned in the catalog
+/// (each downloaded + SHA-256-verified firsthand).
 enum NaraVoice {
   shoon('shoon', 'Shoon', 'nara-mini-shoon'),
   thazin('thazin', 'Thazin', 'nara-mini-thazin'),
@@ -278,7 +276,7 @@ String? aiVoiceBlocker({
   if (!spec.installable) {
     return 'The ${voice.label} voice package is not pinned yet — '
         'its download is verified before install is enabled. '
-        'Shoon is pinned and installable now.';
+        'All four Nara voices are pinned and installable now.';
   }
   if (models.stateOf(voice.modelId) != ModelState.installed) {
     return 'Install the ${voice.label} voice model first '

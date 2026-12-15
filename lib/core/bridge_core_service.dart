@@ -219,8 +219,17 @@ class BridgeCoreService {
     () => _fallback.totalDuration(clips),
   );
 
-  Future<List<Clip>> splitAt(List<Clip> clips, double t) =>
-      _route((a) => a.splitAt(clips, t), () => _fallback.splitAt(clips, t));
+  Future<List<Clip>> splitAt(List<Clip> clips, double t) {
+    // Bridge clip schema has no keyframes yet; splitting keyframed
+    // clips Dart-side keeps their keyframes (honest routing).
+    if (clips.any((c) => c.keyframes.isNotEmpty)) {
+      return Future.value(_fallback.splitAt(clips, t));
+    }
+    return _route(
+      (a) => a.splitAt(clips, t),
+      () => _fallback.splitAt(clips, t),
+    );
+  }
 
   Future<({double start, double end})> clampTrim(
     Clip clip,
@@ -240,9 +249,11 @@ class BridgeCoreService {
     String outputPath, {
     String? burnInSrtPath,
   }) {
-    // Rust plan models one background track; multi-track amix/adelay
-    // is Dart-side until the bridge schema grows (honest routing).
-    if (settings.audioTracks.isNotEmpty) {
+    // Rust plan models one background track and no keyframes;
+    // multi-track amix/adelay and keyframe chains build Dart-side
+    // until the bridge schema grows (honest routing).
+    if (settings.audioTracks.isNotEmpty ||
+        clips.any((c) => c.keyframes.isNotEmpty)) {
       return Future.value(
         _fallback.exportPlan(
           clips,

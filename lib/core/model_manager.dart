@@ -156,9 +156,10 @@ const List<ModelSpec> modelCatalog = [
     sha256: 'e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4',
     sizeBytes: 173121142,
   ),
-  // The other three Nara Mini v1 voices are per-voice packages of the
-  // same size/license; each is pinned only after its own download +
-  // SHA-256 verification, so install stays honestly disabled for now.
+  // The other three Nara Mini v1 voices were pinned 2026-12-15 the
+  // same way as Shoon: each downloaded firsthand, size + SHA-256
+  // matching upstream SHA256SUMS, zip with encoder.onnx/decoder.onnx/
+  // voice.json/manifest.json, Apache-2.0 with NOTICE attribution.
   ModelSpec(
     id: 'nara-mini-thazin',
     job: AiJobKind.aiVoice,
@@ -167,6 +168,10 @@ const List<ModelSpec> modelCatalog = [
     approxSizeMb: 173,
     license: 'Apache-2.0',
     commercialUseAllowed: true,
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara',
+    sha256: '7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea',
+    sizeBytes: 173128771,
   ),
   ModelSpec(
     id: 'nara-mini-ko-banyar',
@@ -176,6 +181,10 @@ const List<ModelSpec> modelCatalog = [
     approxSizeMb: 173,
     license: 'Apache-2.0',
     commercialUseAllowed: true,
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara',
+    sha256: 'dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73',
+    sizeBytes: 173125747,
   ),
   ModelSpec(
     id: 'nara-mini-htet-myat',
@@ -185,6 +194,10 @@ const List<ModelSpec> modelCatalog = [
     approxSizeMb: 173,
     license: 'Apache-2.0',
     commercialUseAllowed: true,
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara',
+    sha256: 'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
+    sizeBytes: 173127303,
   ),
   ModelSpec(
     id: 'mms-tts-mya',

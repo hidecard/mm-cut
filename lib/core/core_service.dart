@@ -1,5 +1,95 @@
 import 'models.dart';
 
+String _kfNum(double v) {
+  var s = v.toStringAsFixed(4);
+  if (s.contains('.')) {
+    s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  }
+  return s.isEmpty || s == '-0' ? '0' : s;
+}
+
+/// Piecewise-linear FFmpeg expression for one keyframed property,
+/// in time variable [timeVar] (`t` for scale/crop, `T` for geq).
+/// Commas are escaped for the filtergraph. Holds the first/last
+/// value outside the keyframed range, mirroring [keyframeAt].
+String keyframeExpr(
+  List<Keyframe> keyframes,
+  double Function(Keyframe) pick, {
+  String timeVar = 't',
+}) {
+  final ks = sortedKeyframes(keyframes);
+  if (ks.isEmpty) return '0';
+  if (ks.length == 1) return _kfNum(pick(ks.single));
+  var expr = _kfNum(pick(ks.last));
+  for (var i = ks.length - 2; i >= 0; i--) {
+    final a = ks[i];
+    final b = ks[i + 1];
+    final span = b.time - a.time;
+    final slope = span <= 0 ? 0.0 : (pick(b) - pick(a)) / span;
+    final segment =
+        '${_kfNum(pick(a))}+${_kfNum(slope)}*($timeVar-${_kfNum(a.time)})';
+    expr = 'if(lt($timeVar\\,${_kfNum(b.time)})\\,$segment\\,$expr)';
+  }
+  return 'if(lt($timeVar\\,${_kfNum(ks.first.time)})\\,'
+      '${_kfNum(pick(ks.first))}\\,$expr)';
+}
+
+/// FFmpeg filter chain (trailing comma) rendering [clip] keyframes
+/// on a [width]x[height] frame, or '' when there are none / all
+/// identity. Scale+position: pad to an oversized black canvas,
+/// `scale(eval=frame)` by the animated factor, then animated
+/// `crop` back to frame size (positive offset moves the image
+/// right/down, so the crop window moves the other way; extreme
+/// offset+shrink combinations clamp at the canvas edge). Opacity
+/// over black: constant via `colorchannelmixer`, varying via
+/// `geq` per-pixel multiply (exact but slower — only emitted when
+/// opacity actually varies below 1).
+String keyframeFilterChain(Clip clip, int width, int height) {
+  final ks = sortedKeyframes(clip.keyframes);
+  if (ks.isEmpty || ks.every((k) => k.isIdentity)) return '';
+  final buf = StringBuffer();
+  final needsTransform = ks.any(
+    (k) => k.scale != 1 || k.offsetX != 0 || k.offsetY != 0,
+  );
+  if (needsTransform) {
+    final minScale = ks.map((k) => k.scale).reduce((a, b) => a < b ? a : b);
+    final maxOffset = ks
+        .map(
+          (k) => k.offsetX.abs() > k.offsetY.abs()
+              ? k.offsetX.abs()
+              : k.offsetY.abs(),
+        )
+        .reduce((a, b) => a > b ? a : b);
+    var factor = ((1 + 2 * maxOffset) / minScale).ceil() + 1;
+    if (factor < 3) factor = 3;
+    if (factor > 7) factor = 7;
+    final scale = keyframeExpr(ks, (k) => k.scale);
+    final ox = keyframeExpr(ks, (k) => k.offsetX);
+    final oy = keyframeExpr(ks, (k) => k.offsetY);
+    buf.write(
+      'pad=${width * factor}:${height * factor}:(ow-iw)/2:(oh-ih)/2:black,'
+      "scale=w='trunc(iw*($scale)/2)*2':h='trunc(ih*($scale)/2)*2':eval=frame,"
+      "crop=$width:$height:"
+      "x='min(max((in_w-$width)/2-($ox)*$width\\,0)\\,in_w-$width)':"
+      "y='min(max((in_h-$height)/2-($oy)*$height\\,0)\\,in_h-$height)',",
+    );
+  }
+  final opacities = ks.map((k) => k.opacity).toSet();
+  if (opacities.any((o) => o < 1)) {
+    if (opacities.length == 1) {
+      final c = _kfNum(opacities.single);
+      buf.write('colorchannelmixer=rr=$c:gg=$c:bb=$c,');
+    } else {
+      final o = keyframeExpr(ks, (k) => k.opacity, timeVar: 'T');
+      buf.write(
+        'format=rgb24,'
+        "geq=r='r(X\\,Y)*($o)':g='g(X\\,Y)*($o)':b='b(X\\,Y)*($o)',",
+      );
+    }
+  }
+  return buf.toString();
+}
+
 /// The editor-core operations the UI needs.
 ///
 /// [LocalCoreService] is the synchronous Dart implementation used for
@@ -121,8 +211,12 @@ class LocalCoreService implements CoreService {
     // Splitting inside a transition overlap would break the xfade
     // math; refuse (UI playhead can move past the overlap).
     if (offset < transitionDurations(clips)[index]) return clips;
+    final kfSplit = splitKeyframes(clip.keyframes, offset);
     if (clip.isFrozen) {
-      final left = clip.copyWith(freezeDuration: offset);
+      final left = clip.copyWith(
+        freezeDuration: offset,
+        keyframes: kfSplit.left,
+      );
       final existingIds = clips.map((c) => c.id).toSet();
       var frId = '${clip.id}-b';
       var k = 2;
@@ -134,6 +228,7 @@ class LocalCoreService implements CoreService {
         name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
         freezeDuration: clip.duration - offset,
         transitionIn: TransitionType.none,
+        keyframes: kfSplit.right,
       );
       return [
         ...clips.sublist(0, index),
@@ -143,7 +238,10 @@ class LocalCoreService implements CoreService {
       ];
     }
     if (clip.isImage) {
-      final left = clip.copyWith(imageDuration: offset);
+      final left = clip.copyWith(
+        imageDuration: offset,
+        keyframes: kfSplit.left,
+      );
       final existingIds = clips.map((c) => c.id).toSet();
       var imgId = '${clip.id}-b';
       var m = 2;
@@ -155,6 +253,7 @@ class LocalCoreService implements CoreService {
         name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
         imageDuration: clip.duration - offset,
         transitionIn: TransitionType.none,
+        keyframes: kfSplit.right,
       );
       return [
         ...clips.sublist(0, index),
@@ -164,7 +263,7 @@ class LocalCoreService implements CoreService {
       ];
     }
     final cut = clip.trimStart + offset * clip.effectiveSpeed;
-    final left = clip.copyWith(trimEnd: cut);
+    final left = clip.copyWith(trimEnd: cut, keyframes: kfSplit.left);
     // Unique id even when splitting the left half of an earlier split
     // (where '${clip.id}-b' would collide with the existing right half).
     final existing = clips.map((c) => c.id).toSet();
@@ -178,6 +277,7 @@ class LocalCoreService implements CoreService {
       name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
       trimStart: cut,
       transitionIn: TransitionType.none,
+      keyframes: kfSplit.right,
     );
     return [
       ...clips.sublist(0, index),
@@ -430,6 +530,9 @@ class LocalCoreService implements CoreService {
           "y='ih/2-(ih/zoom/2)':s=${width}x$height:fps=$fps,",
         );
       }
+      // Free keyframes after the zoom preset, before colour/fades/
+      // text so overlays stay fixed while the frame moves.
+      buf.write(keyframeFilterChain(clip, width, height));
       buf.write(filterChain(clip.filter));
       if (fadeIn > 0) buf.write('fade=t=in:st=0:d=${fmt(fadeIn)},');
       if (fadeOut > 0 && dur > fadeOut) {

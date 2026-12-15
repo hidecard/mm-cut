@@ -4,7 +4,27 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.25 in preparation
+## [Unreleased] — 0.1.26 in preparation
+
+### Fixed
+
+- Linux CI jobs (app build, whisper sidecar, ONNX sidecars) pinned
+  to `ubuntu-24.04`: binaries built on `ubuntu-latest` (glibc 2.43)
+  failed to start on Ubuntu 24.04 LTS (glibc 2.39) with
+  `GLIBC_2.43 not found` — verified against the v0.1.25 Linux
+  sidecars. Windows/macOS/Android unaffected.
+
+### Added
+
+- Whisper small model pinned and installable (ggml-small.bin,
+  487,601,967 B, SHA-256 verified firsthand, MIT) as the
+  better-Burmese caption option; base stays the default download.
+  Honest note: base Burmese captions smoke-tested 2026-12-15 as
+  unusable garbage output, small Burmese quality not yet verified,
+  captions always editable (docs/ai-models.md).
+- Version aligned at 0.1.26.
+
+## [0.1.25] — 2026-12-15
 
 ### Added
 

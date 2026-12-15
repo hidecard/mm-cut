@@ -4,7 +4,29 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.2 in preparation
+## [Unreleased] — 0.1.3 in preparation
+
+### Added
+
+- FFmpeg export execution (native): the core-generated plan runs as a
+  real process with `-progress` streaming, cancellation, output-file
+  verification and honest missing-binary guidance. Binary lookup order:
+  user path → `MM_CUT_FFMPEG`/`MM_CUT_FFPROBE` env → bundled sidecar
+  next to the executable → PATH. No FFmpeg binary is bundled yet — the
+  LGPL-vs-GPL build choice (libx264 makes combined builds GPL) is
+  documented in docs/building.md and must be decided before shipping
+  one. Web export stays honestly unavailable.
+- ffprobe duration probing for MKV/WebM/MP3/etc. when ffprobe is
+  installed (built-in MP4/MOV/WAV container parser still runs first).
+  Durations are never fabricated.
+- Thumbnail/waveform extraction layer (command builders + executor,
+  verified output); timeline UI wiring remains.
+- Real FFmpeg smoke test (lavfi media → core plan → executor → ffprobe
+  verify) that runs when ffmpeg/ffprobe are installed and skips
+  honestly when they are not.
+- Version aligned at 0.1.3 (app + Rust crate).
+
+## [0.1.2] — in preparation (previous unreleased)
 
 Stage 2 continues. Still no AI inference and no faked results. Native
 platform builds (cargokit) are verified by CI on release tags; the

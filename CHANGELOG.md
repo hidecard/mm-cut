@@ -4,7 +4,34 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.29 in preparation
+## [Unreleased] — 0.1.30 in preparation
+
+### Fixed
+
+- Android model downloads failed with `SocketException: Failed
+  host lookup` — the manifest had no `INTERNET` permission.
+  Added `INTERNET` + `ACCESS_NETWORK_STATE`; download errors are
+  now friendly Burmese+English (check connection/VPN, retry)
+  with the raw detail kept small.
+- Android export said "ffmpeg was not found" — FFmpeg was not
+  bundled. CI now cross-builds pinned FFmpeg 7.1.1 (SHA-256
+  verified, plain LGPL: no libx264, native mpeg4/aac) for
+  arm64-v8a with the NDK and stages it as jniLibs
+  `libffmpeg.so`/`libffprobe.so`; the locator already checks
+  `nativeLibraryDir`. License ships in APK assets
+  (`ffmpeg-LICENSE.txt`, LGPLv2.1). This build has no
+  libfreetype/libass, so `drawtext` text/sticker overlays and
+  `subtitles` caption burn-in are dropped on Android with an
+  honest warning instead of failing the export; basic export,
+  caption audio extraction, thumbnails and waveforms work.
+- Phone UI overlap/clipping: CapCut-like layout — large preview
+  (~42% height) with small aspect-chip overlay and compact play
+  controls, compact timeline (56px clips), tool panel fills the
+  lower section with its own scroll and a close button (bottom
+  tool bar stays visible), floating dismissible snackbars inset
+  clear of panel content.
+
+## [0.1.29] — 2026-12-15
 
 ### Changed
 

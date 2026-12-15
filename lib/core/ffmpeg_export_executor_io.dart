@@ -10,8 +10,11 @@
 ///
 /// Windows/Linux packages bundle the BtbN LGPL static FFmpeg build
 /// (no libx264); export args adapt to libopenh264/mpeg4 when the
-/// located binary lacks libx264. macOS/Android use a user-installed
-/// FFmpeg for now — see docs/building.md for the per-platform route.
+/// located binary lacks libx264. Android bundles an LGPL FFmpeg
+/// cross-built in CI as jniLibs `libffmpeg.so`/`libffprobe.so`
+/// (native mpeg4/aac; no drawtext/subtitles — those steps drop
+/// with a warning, see adaptArgsForFilters). macOS uses a
+/// user-installed FFmpeg for now — see docs/building.md.
 library;
 
 import 'dart:async';
@@ -97,10 +100,12 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
     ProcessStarter starter = ioProcessStarter,
     String? ffmpegPathOverride,
     Future<Set<String>> Function(String ffmpeg)? encoderProbe,
+    Future<Set<String>> Function(String ffmpeg)? filterProbe,
   }) : _locator = locator ?? FfmpegLocator(),
        _starter = starter,
        _ffmpegPathOverride = ffmpegPathOverride,
-       _encoderProbe = encoderProbe ?? _probeEncoders;
+       _encoderProbe = encoderProbe ?? _probeEncoders,
+       _filterProbe = filterProbe ?? _probeFilters;
 
   final FfmpegLocator _locator;
   final ProcessStarter _starter;
@@ -108,7 +113,9 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
   /// Test seam: pretend this path is the located binary (fake runner).
   final String? _ffmpegPathOverride;
   final Future<Set<String>> Function(String ffmpeg) _encoderProbe;
+  final Future<Set<String>> Function(String ffmpeg) _filterProbe;
   Set<String>? _encoders;
+  Set<String>? _filters;
 
   /// Real `ffmpeg -encoders` probe (cached). Bundled LGPL builds lack
   /// libx264; the export args adapt instead of failing (see
@@ -120,6 +127,17 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
       return parseFfmpegEncoders('${res.stdout}');
     } catch (_) {
       return const {'libx264'};
+    }
+  }
+
+  /// Real `ffmpeg -filters` probe (cached). Probe failure = assume
+  /// drawtext/subtitles exist (old behaviour).
+  static Future<Set<String>> _probeFilters(String ffmpeg) async {
+    try {
+      final res = await Process.run(ffmpeg, ['-hide_banner', '-filters']);
+      return parseFfmpegFilters('${res.stdout}');
+    } catch (_) {
+      return const {'drawtext', 'subtitles'};
     }
   }
 
@@ -181,10 +199,23 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
       return;
     }
     _encoders ??= await _encoderProbe(ffmpeg);
-    final adapted = adaptArgsForEncoders(args, _encoders!);
+    _filters ??= await _filterProbe(ffmpeg);
+    final adapted = adaptArgsForFilters(
+      adaptArgsForEncoders(args, _encoders!),
+      _filters!,
+    );
     args
       ..clear()
-      ..addAll(adapted);
+      ..addAll(adapted.args);
+    if (adapted.dropped.isNotEmpty) {
+      yield ExportProgress(
+        fraction: 0,
+        message:
+            'Note: this FFmpeg has no ${adapted.dropped.join('/')} '
+            'filter — text/sticker overlays or caption burn-in are '
+            'skipped in this export. ကျန်တာ ပုံမှန် export လုပ်မယ်။',
+      );
+    }
     final outputPath = args.last;
     // Real machine-readable progress on stdout; keep stderr for errors.
     args.insertAll(args.length - 1, ['-nostats', '-progress', 'pipe:1']);

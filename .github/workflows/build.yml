@@ -581,11 +581,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Best-effort: APK ships without sidecars if this fails.
     continue-on-error: true
     env:
       WHISPER_TAG: v1.9.6
+      # Pinned FFmpeg (LGPL, no GPL/libx264) for Android export.
+      FFMPEG_VERSION: 7.1.1
+      FFMPEG_SHA256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
       ANDROID_ABI: arm64-v8a
       ANDROID_PLATFORM: android-24
     steps:
@@ -612,10 +615,47 @@ jobs:
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
           CC_aarch64_linux_android: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
         run: cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts
+      - name: Cross-build FFmpeg LGPL (NDK, arm64-v8a)
+        run: |
+          # Plain LGPL build: native codecs/filters only (mpeg4/aac
+          # encoders; scale/crop/pad/xfade/acrossfade/amix/adelay/
+          # atrim/volume/afftdn/silencedetect/zoompan/geq etc.).
+          # No libx264 (GPL), no libfreetype/libass, so drawtext and
+          # subtitles are absent — the app drops those steps with a
+          # warning (adaptArgsForFilters). No network protocols.
+          curl -fL -o ffmpeg.tar.xz \
+            "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
+          echo "${FFMPEG_SHA256}  ffmpeg.tar.xz" | sha256sum -c -
+          mkdir -p ffmpeg-src && tar -xJf ffmpeg.tar.xz -C ffmpeg-src --strip-components=1
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          cd ffmpeg-src
+          ./configure \
+            --prefix="$PWD/../ffmpeg-out" \
+            --target-os=android --arch=aarch64 --cpu=armv8-a \
+            --enable-cross-compile \
+            --cross-prefix="$TC/bin/aarch64-linux-android24-" \
+            --cc="$TC/bin/aarch64-linux-android24-clang" \
+            --cxx="$TC/bin/aarch64-linux-android24-clang++" \
+            --sysroot="$TC/sysroot" \
+            --enable-static --disable-shared \
+            --disable-doc --disable-avdevice --disable-postproc \
+            --disable-network --disable-autodetect \
+            --disable-ffplay \
+            --extra-cflags="-fPIC -O2" \
+            --extra-ldflags="-Wl,-z,max-page-size=16384"
+          make -j4
+          make install
+          ls -la ../ffmpeg-out/bin
       - name: Package as jniLibs lib*.so
         run: |
           mkdir -p jni-out
           cp whisper-build/bin/whisper-cli jni-out/libwhisper_cli.so
+          cp ffmpeg-out/bin/ffmpeg jni-out/libffmpeg.so
+          cp ffmpeg-out/bin/ffprobe jni-out/libffprobe.so
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            jni-out/libffmpeg.so jni-out/libffprobe.so
+          cp ffmpeg-src/COPYING.LGPLv2.1 jni-out/ffmpeg-LICENSE.txt
+          file jni-out/libffmpeg.so jni-out/libffprobe.so
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting jni-out/libmm_cut_matting.so
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts jni-out/libmm_cut_tts.so
           # ONNX Runtime shared lib, if the ort build produced one.

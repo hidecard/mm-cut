@@ -70,6 +70,16 @@ void main() {
       matchesGoldenFile('../docs/ui-preview/ui-phone360-dark.png'),
     );
   });
+  testWidgets('ui phone panel open (auto captions)', (tester) async {
+    await pumpAt(tester, const Size(390, 844));
+    await tester.tap(find.text('Auto Cap'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone-panel.png'),
+    );
+  });
   testWidgets('ui landscape no overlap', (tester) async {
     await pumpAt(tester, const Size(844, 390));
     expect(tester.takeException(), isNull);

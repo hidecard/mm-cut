@@ -201,6 +201,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool? _previewAppliedPlaying;
   AspectPreset _aspect = AspectPreset.vertical;
   EditorTool _tool = EditorTool.edit;
+  bool _panelOpen = true;
   int _exportHeight = 1920;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
@@ -844,11 +845,21 @@ class _EditorScreenState extends State<EditorScreen> {
     _refreshExportPlan();
   }
 
-  void _snack(String message) {
+  void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message, maxLines: 4, overflow: TextOverflow.ellipsis),
+        behavior: SnackBarBehavior.floating,
+        // Inset so it floats clear of the panel content and the
+        // bottom tool bar instead of covering them.
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        duration: Duration(seconds: error ? 8 : 4),
+        showCloseIcon: true,
+      ),
+    );
   }
 
   @override
@@ -986,7 +997,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _selectTool(EditorTool tool) {
-    setState(() => _tool = tool);
+    setState(() {
+      _tool = tool;
+      _panelOpen = true;
+    });
     if (tool == EditorTool.export) _refreshExportPlan();
   }
 
@@ -1084,11 +1098,22 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _phoneLayout() {
+    final height = MediaQuery.sizeOf(context).height;
+    // CapCut-like: preview is the hero (~42% of screen height),
+    // timeline compact in the middle, tool panel gets the whole
+    // remaining lower section with its own scroll (never squeezed
+    // into a fixed strip) and can be closed to enlarge preview.
     return Column(
       children: [
-        Expanded(child: _previewArea()),
-        _timeline(),
-        SizedBox(height: 185, child: _toolPanel()),
+        if (_panelOpen)
+          SizedBox(
+            height: (height * 0.42).clamp(280.0, 430.0),
+            child: _previewArea(),
+          )
+        else
+          Expanded(child: _previewArea()),
+        _timeline(compact: true),
+        if (_panelOpen) Expanded(child: _toolPanel(showClose: true)),
       ],
     );
   }
@@ -1114,103 +1139,137 @@ class _EditorScreenState extends State<EditorScreen> {
       data: MmCutTheme.dark(),
       child: Container(
         color: const Color(0xFF07090C),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-        child: Column(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Stack(
           children: [
-            Wrap(
-              spacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final preset in AspectPreset.values)
-                  ChoiceChip(
-                    label: Text(preset.label),
-                    selected: _aspect == preset,
-                    onSelected: (_) {
-                      setState(() => _aspect = preset);
-                      _recordHistory();
-                      _refreshExportPlan();
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: _aspect.ratio,
-                  child: currentClip == null
-                      ? PreviewFrame(
-                          clip: null,
-                          localTime: 0,
-                          captionStyle: _captionStyle,
-                        )
-                      : FutureBuilder<Uint8List?>(
-                          future: _previewBytesFor(currentClip),
-                          builder: (context, snapshot) => PreviewFrame(
-                            clip: currentClip,
-                            localTime: localTime,
-                            cue: currentCue,
-                            imageBytes: snapshot.data,
-                            fitMode: _fitMode,
+            Positioned.fill(
+              child: Padding(
+                // Keep caption/text inside frame clear of overlays.
+                padding: const EdgeInsets.only(top: 40, bottom: 54),
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: _aspect.ratio,
+                    child: currentClip == null
+                        ? PreviewFrame(
+                            clip: null,
+                            localTime: 0,
                             captionStyle: _captionStyle,
-                            videoView: videoView,
+                          )
+                        : FutureBuilder<Uint8List?>(
+                            future: _previewBytesFor(currentClip),
+                            builder: (context, snapshot) => PreviewFrame(
+                              clip: currentClip,
+                              localTime: localTime,
+                              cue: currentCue,
+                              imageBytes: snapshot.data,
+                              fitMode: _fitMode,
+                              captionStyle: _captionStyle,
+                              videoView: videoView,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            // Aspect chips: small overlay, preview stays large.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final preset in AspectPreset.values)
+                        ChoiceChip(
+                          label: Text(preset.label),
+                          selected: _aspect == preset,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) {
+                            setState(() => _aspect = preset);
+                            _recordHistory();
+                            _refreshExportPlan();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (MediaQuery.sizeOf(context).width >= 600)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 52,
+                child: Text(
+                  key: const Key('preview-status'),
+                  '$_previewStatus · preview approximates export.',
+                  style: const TextStyle(
+                    color: Color(0xFFA7B0BA),
+                    fontSize: 12.5,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            // Compact play controls overlay at preview bottom.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainer.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Back to start',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          setState(() => _playhead = 0);
+                          _syncPreviewPlayer();
+                        },
+                        icon: const Icon(Icons.skip_previous),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _togglePlay,
+                        icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+                        label: Text(_playing ? 'Pause' : 'Play'),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          '${_fmt(_playhead)} / ${_fmt(_total)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                ),
-              ),
-            ),
-            if (MediaQuery.sizeOf(context).height >= 560) ...[
-              const SizedBox(height: 4),
-              Text(
-                key: const Key('preview-status'),
-                '$_previewStatus · preview approximates export.',
-                style: const TextStyle(
-                  color: Color(0xFFA7B0BA),
-                  fontSize: 12.5,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Back to start',
-                    onPressed: () {
-                      setState(() => _playhead = 0);
-                      _syncPreviewPlayer();
-                    },
-                    icon: const Icon(Icons.skip_previous),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _togglePlay,
-                    icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                    label: Text(_playing ? 'Pause' : 'Play'),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      '${_fmt(_playhead)} / ${_fmt(_total)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                ],
+                ),
               ),
             ),
           ],
@@ -1220,10 +1279,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   // ---------- Timeline ----------
-  Widget _timeline() {
+  Widget _timeline({bool compact = false}) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: EdgeInsets.fromLTRB(16, compact ? 2 : 8, 16, compact ? 6 : 12),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
@@ -1367,7 +1426,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ],
           ),
-          if (MediaQuery.sizeOf(context).height >= 560)
+          if (!compact && MediaQuery.sizeOf(context).height >= 560)
             Semantics(
               label: 'Playhead position',
               value: '${_fmt(_playhead)} of ${_fmt(_total)} seconds',
@@ -1394,7 +1453,9 @@ class _EditorScreenState extends State<EditorScreen> {
             const SizedBox(height: 2),
           ],
           SizedBox(
-            height: MediaQuery.sizeOf(context).height < 560 ? 40 : 64,
+            height: MediaQuery.sizeOf(context).height < 560
+                ? 40
+                : (compact ? 56 : 64),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 const pxPerSecond = 14.0;
@@ -1452,7 +1513,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                           setState(() => _selected = i),
                                       borderRadius: BorderRadius.circular(10),
                                       child: Container(
-                                        height: 64,
+                                        height: compact ? 56 : 64,
                                         decoration: BoxDecoration(
                                           color: i == _selected
                                               ? scheme.primary
@@ -1643,7 +1704,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _toolPanel() {
+  Widget _toolPanel({bool showClose = false}) {
     final scheme = Theme.of(context).colorScheme;
     final (title, subtitle) = switch (_tool) {
       EditorTool.edit => (
@@ -1674,28 +1735,46 @@ class _EditorScreenState extends State<EditorScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            child: Column(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.6,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.6,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
+                if (showClose)
+                  IconButton(
+                    tooltip: 'Close panel · ပိတ်ရန်',
+                    onPressed: () => setState(() => _panelOpen = false),
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                  ),
               ],
             ),
           ),
           const Divider(height: 1),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 72),
               child: switch (_tool) {
                 EditorTool.edit => _editPanel(),
                 EditorTool.captions => _captionsPanel(),
@@ -3309,7 +3388,7 @@ class _EditorScreenState extends State<EditorScreen> {
       await _models.install(spec.id);
       _snack('${spec.displayName} installed — ready offline.');
     } catch (error) {
-      _snack('Install failed: $error');
+      _snack(friendlyModelInstallError(error), error: true);
     }
     if (mounted) setState(() {});
   }

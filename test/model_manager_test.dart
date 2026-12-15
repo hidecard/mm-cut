@@ -66,7 +66,7 @@ void main() {
   });
 
   group('LocalModelManager', () {
-    test('whisper base + u2netp + Nara Shoon pinned; rest unpinned', () {
+    test('whisper base + u2netp + all 4 Nara voices pinned; rest unpinned', () {
       final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
       expect(base.installable, isTrue);
       expect(base.unavailableReason, isNull);
@@ -91,11 +91,33 @@ void main() {
       final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
       expect(shoon.installable, isTrue);
       expect(shoon.sizeBytes, 173121142);
+      for (final (id, size, sha) in [
+        (
+          'nara-mini-thazin',
+          173128771,
+          '7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea',
+        ),
+        (
+          'nara-mini-ko-banyar',
+          173125747,
+          'dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73',
+        ),
+        (
+          'nara-mini-htet-myat',
+          173127303,
+          'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
+        ),
+      ]) {
+        final spec = modelCatalog.firstWhere((m) => m.id == id);
+        expect(spec.installable, isTrue, reason: id);
+        expect(spec.sizeBytes, size, reason: id);
+        expect(spec.sha256, sha, reason: id);
+      }
       final rest = modelCatalog.where(
         (m) =>
             m.id != 'whisper-base' &&
             m.id != 'u2netp' &&
-            m.id != 'nara-mini-shoon',
+            !m.id.startsWith('nara-mini-'),
       );
       expect(rest.every((m) => !m.installable), isTrue);
       expect(rest.every((m) => m.unavailableReason != null), isTrue);

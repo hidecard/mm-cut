@@ -62,7 +62,7 @@ void main() {
   });
 
   group('catalog pinning', () {
-    test('Shoon is pinned Apache-2.0, other Nara voices not yet', () {
+    test('all four Nara voices pinned Apache-2.0', () {
       final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
       expect(shoon.installable, isTrue);
       expect(shoon.commercialUseAllowed, isTrue);
@@ -78,8 +78,10 @@ void main() {
         'nara-mini-htet-myat',
       ]) {
         final spec = modelCatalog.firstWhere((m) => m.id == id);
-        expect(spec.installable, isFalse, reason: id);
+        expect(spec.installable, isTrue, reason: id);
         expect(spec.commercialUseAllowed, isTrue, reason: id);
+        expect(spec.license, 'Apache-2.0', reason: id);
+        expect(spec.sha256, hasLength(64), reason: id);
       }
       final mms = modelCatalog.firstWhere((m) => m.id == 'mms-tts-mya');
       expect(mms.commercialUseAllowed, isFalse);
@@ -105,7 +107,8 @@ void main() {
           voice: NaraVoice.thazin,
           text: 'မင်္ဂလာပါ',
         ),
-        contains('not pinned yet'),
+        // Thazin is pinned now; installed fake + no runner.
+        contains('not found'),
       );
       expect(
         aiVoiceBlocker(

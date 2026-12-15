@@ -4,7 +4,19 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.26 in preparation
+## [Unreleased] — 0.1.27 in preparation
+
+### Fixed
+
+- Burmese AI voice (TTS) sidecar: encoder outputs are now matched
+  by name and `durations` is read as int64 repeat counts (it is
+  `tensor(int64) [1,tokens]`, not f32). Extracting every output
+  as f32 made the shipped sidecar fail with "Cannot extract
+  Tensor<f32> from Tensor<i64>" on its first real run
+  (v0.1.26 smoke). Model/G2P were already proven separately.
+- Version aligned at 0.1.27.
+
+## [0.1.26] — 2026-12-15
 
 ### Fixed
 

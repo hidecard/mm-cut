@@ -301,9 +301,14 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
           ),
         );
       } else if (exitCode != 0) {
-        final tail = stderrTail
+        final lines = stderrTail
             .where((l) => l.trim().isNotEmpty)
-            .take(6)
+            .where((l) => !l.startsWith('ffmpeg version'))
+            .where((l) => !l.trimLeft().startsWith('built with'))
+            .where((l) => !l.trimLeft().startsWith('configuration:'))
+            .toList();
+        final tail = lines
+            .skip(lines.length > 15 ? lines.length - 15 : 0)
             .join('\n');
         controller.add(
           ExportProgress(

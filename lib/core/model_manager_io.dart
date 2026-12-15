@@ -49,6 +49,9 @@ class FileModelStorage implements ModelStorage {
       File('$rootDir${Platform.pathSeparator}$cachePath');
 
   @override
+  String? absolutePath(String cachePath) => _file(cachePath).absolute.path;
+
+  @override
   Future<bool> exists(String cachePath) => _file(cachePath).exists();
 
   @override

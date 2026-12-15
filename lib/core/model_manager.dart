@@ -268,6 +268,9 @@ abstract class ModelDownloader {
 /// Native builds back this with the app-support directory; tests and the
 /// web preview use [InMemoryModelStorage].
 abstract class ModelStorage {
+  /// Absolute filesystem path for sidecar processes, null if the
+  /// storage has no real path (in-memory/web).
+  String? absolutePath(String cachePath) => null;
   Future<bool> exists(String cachePath);
   Future<void> write(String cachePath, List<int> bytes);
   Future<Uint8List?> read(String cachePath);
@@ -276,6 +279,9 @@ abstract class ModelStorage {
 
 class InMemoryModelStorage implements ModelStorage {
   final Map<String, Uint8List> _files = {};
+
+  @override
+  String? absolutePath(String cachePath) => null;
 
   @override
   Future<bool> exists(String cachePath) async => _files.containsKey(cachePath);
@@ -368,8 +374,11 @@ class LocalModelManager implements ModelManager {
   /// Cache path of the model file once installed, else null.
   Future<String?> installedPathOf(String modelId) async {
     final spec = _spec(modelId);
-    if (stateOf(modelId) != ModelState.installed) return null;
-    return await storage.exists(spec.cachePath) ? spec.cachePath : null;
+    if (!await storage.exists(spec.cachePath)) return null;
+    if (stateOf(modelId) != ModelState.installed) {
+      _setState(modelId, ModelState.installed);
+    }
+    return storage.absolutePath(spec.cachePath) ?? spec.cachePath;
   }
 
   @override

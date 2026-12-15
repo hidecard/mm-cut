@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'app_paths.dart';
 import 'model_manager.dart';
 import 'model_manager_io.dart';
 
@@ -12,7 +13,9 @@ LocalModelManager createDefaultModelManager({
 }) {
   // Cache root: system temp for now; move to the per-platform
   // app-support directory when path_provider is wired (docs/ai-models.md).
-  final root = '${Directory.systemTemp.path}/mm-cut';
+  final root = appSupportDir != null
+      ? '$appSupportDir/mm-cut'
+      : '${Directory.systemTemp.path}/mm-cut';
   return LocalModelManager(
     downloader: HttpModelDownloader(),
     storage: FileModelStorage(root),

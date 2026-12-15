@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'auto_caption.dart';
 import 'background_remove.dart';
+import 'ffmpeg_tools.dart';
 import 'export_executor.dart';
 import 'model_manager.dart';
 import 'models.dart';
@@ -61,9 +62,14 @@ Future<void> runAiProcess({
   registerHandle(null);
   if (isCancelled()) throw const AiJobCancelled();
   if (exit != 0) {
-    final tail = stderrTail
+    final lines = stderrTail
         .where((l) => l.trim().isNotEmpty)
-        .take(6)
+        .where((l) => !l.startsWith('ffmpeg version'))
+        .where((l) => !l.trimLeft().startsWith('built with'))
+        .where((l) => !l.trimLeft().startsWith('configuration:'))
+        .toList();
+    final tail = lines
+        .skip(lines.length > 15 ? lines.length - 15 : 0)
         .join('\n');
     throw StateError(
       '$label failed (exit $exit).${tail.isEmpty ? '' : '\n$tail'}',
@@ -191,14 +197,17 @@ class BackgroundRemoveJob {
       await runAiProcess(
         starter: starter,
         executable: ffmpeg,
-        args: alphaCompositePlan(
-          clip,
-          mattePattern: '$mattesDir/frame_%06d.png',
-          style: style,
-          outputPath: outputPath,
-          width: width,
-          height: height,
-          fps: fps,
+        args: adaptArgsForEncoders(
+          alphaCompositePlan(
+            clip,
+            mattePattern: '$mattesDir/frame_%06d.png',
+            style: style,
+            outputPath: outputPath,
+            width: width,
+            height: height,
+            fps: fps,
+          ),
+          const {},
         ),
         label: 'FFmpeg composite',
         registerHandle: (h) => _running = h,

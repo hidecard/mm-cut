@@ -170,13 +170,48 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             "Apache-2.0",
             true,
         ),
-        spec(
-            "burmese-tts-apache",
+        // Pinned 2026-12-15, verified firsthand: downloaded
+        // 173,121,142 bytes, zip with encoder/decoder ONNX +
+        // voice.json, SHA-256 matches upstream SHA256SUMS,
+        // LICENSE Apache-2.0, NOTICE attribution required.
+        pinned_spec(
+            "nara-mini-shoon",
             AiJobKind::AiVoice,
-            "Burmese TTS, Apache-licensed voice (sherpa-onnx)",
-            "burmese-tts.onnx",
-            60,
-            "Apache-2.0 (target)",
+            "Nara Mini v1 Burmese voice — Shoon (ONNX package)",
+            "nara-mini-1-shoon.nara",
+            173,
+            "Apache-2.0",
+            true,
+            "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara",
+            "e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4",
+            173_121_142,
+        ),
+        // Other Nara voices pinned only after their own verification.
+        spec(
+            "nara-mini-thazin",
+            AiJobKind::AiVoice,
+            "Nara Mini v1 Burmese voice — Thazin (ONNX package)",
+            "nara-mini-1-thazin.nara",
+            173,
+            "Apache-2.0",
+            true,
+        ),
+        spec(
+            "nara-mini-ko-banyar",
+            AiJobKind::AiVoice,
+            "Nara Mini v1 Burmese voice — Ko Banyar (ONNX package)",
+            "nara-mini-1-ko-banyar.nara",
+            173,
+            "Apache-2.0",
+            true,
+        ),
+        spec(
+            "nara-mini-htet-myat",
+            AiJobKind::AiVoice,
+            "Nara Mini v1 Burmese voice — Htet Myat (ONNX package)",
+            "nara-mini-1-htet-myat.nara",
+            173,
+            "Apache-2.0",
             true,
         ),
         spec(
@@ -484,7 +519,7 @@ mod tests {
         // Everything except the pinned models stays honest.
         assert!(model_catalog()
             .iter()
-            .filter(|m| m.id != "whisper-base" && m.id != "u2netp")
+            .filter(|m| m.id != "whisper-base" && m.id != "u2netp" && m.id != "nara-mini-shoon")
             .all(|m| !m.installable()));
         let mut manager = ModelManager::default();
         assert_eq!(

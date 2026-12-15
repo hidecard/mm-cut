@@ -10,6 +10,7 @@
 //! will expose.
 
 pub mod ai;
+pub mod ai_voice;
 pub mod api;
 pub mod auto_caption;
 pub mod background_remove;

@@ -267,11 +267,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Pinned to ubuntu-24.04 (glibc 2.39): binaries built on
+  # ubuntu-latest (glibc 2.43) fail to start on Ubuntu 24.04 LTS
+  # and older. Same pin for the linux sidecar/ONNX matrix legs.
   build-linux:
     name: Build Linux
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success'
     needs: [test, build-sidecars, build-onnx-runner]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -469,7 +472,7 @@ jobs:
         include:
           - runner: windows-2022
             os_label: windows
-          - runner: ubuntu-latest
+          - runner: ubuntu-24.04
             os_label: linux
           - runner: macos-latest
             os_label: macos
@@ -527,7 +530,7 @@ jobs:
         include:
           - runner: windows-2022
             os_label: windows
-          - runner: ubuntu-latest
+          - runner: ubuntu-24.04
             os_label: linux
           - runner: macos-latest
             os_label: macos

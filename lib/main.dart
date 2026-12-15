@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'core/sidecar_factory.dart';
 
 import 'core/bridge_core_service.dart';
 import 'core/rust_bridge.dart';
@@ -10,6 +14,19 @@ Future<void> main() async {
   // otherwise the Dart core implementation stays in charge (honest
   // fallback, see lib/core/rust_bridge.dart).
   await tryInitRustCore();
+  // Android: bundled sidecars live in nativeLibraryDir (jniLibs
+  // lib*.so). Fetch once so the locator can exec them; failure just
+  // leaves the honest not-found status.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      final dir = await const MethodChannel(
+        'mm_cut/native',
+      ).invokeMethod<String>('nativeLibraryDir');
+      setAndroidNativeLibraryDir(dir);
+    } catch (_) {
+      // Channel unavailable: sidecars stay honestly unavailable.
+    }
+  }
   runApp(MmCutApp(gateway: createCoreGateway()));
 }
 

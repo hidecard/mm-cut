@@ -129,13 +129,70 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
-      - name: Zip Windows build
+      # Portable zip: mm_cut.exe plus the DLLs/data folder Flutter
+      # needs next to it — the .exe alone will not run.
+      - name: Zip Windows build (portable, exe + DLLs + data)
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath mm-cut-windows.zip
+      # Installer exe (Inno Setup): installs the same bundle and adds
+      # Start Menu / optional desktop shortcuts.
+      - name: Build Windows installer (Inno Setup)
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG -replace '^v', ''
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $candidate = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $candidate) { $iscc = $candidate }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          $iss = @'
+          [Setup]
+          AppId={{8F3A2B1C-4D5E-4F60-9A1B-2C3D4E5F6071}
+          AppName=Mm Cut
+          AppVersion=__VERSION__
+          AppPublisher=hidecard
+          DefaultDirName={autopf}\Mm Cut
+          DefaultGroupName=Mm Cut
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64
+          ArchitecturesInstallIn64BitMode=x64
+          OutputDir=.
+          OutputBaseFilename=mm-cut-windows-setup
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          UninstallDisplayIcon={app}\mm_cut.exe
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Icons]
+          Name: "{autoprograms}\Mm Cut"; Filename: "{app}\mm_cut.exe"
+          Name: "{autodesktop}\Mm Cut"; Filename: "{app}\mm_cut.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\mm_cut.exe"; Description: "Launch Mm Cut"; Flags: nowait postinstall skipifsilent
+          '@
+          $iss = $iss -replace '__VERSION__', $version
+          Set-Content -Path mm-cut.iss -Value $iss -Encoding ascii
+          & $iscc mm-cut.iss
+          if (-not (Test-Path mm-cut-windows-setup.exe)) { throw 'Inno Setup did not produce mm-cut-windows-setup.exe' }
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-windows
-          path: mm-cut-windows.zip
+          path: |
+            mm-cut-windows.zip
+            mm-cut-windows-setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -164,10 +221,63 @@ jobs:
       - run: flutter build linux --release
       - name: Tar Linux build
         run: tar -czf mm-cut-linux.tar.gz -C build/linux/x64/release/bundle .
+      # .deb package: bundle under /usr/lib/mm-cut, /usr/bin wrapper,
+      # desktop entry + icon. Version comes from the tag.
+      - name: Build Linux .deb package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          PKG="mm-cut-deb"
+          rm -rf "$PKG"
+          mkdir -p "$PKG/DEBIAN" "$PKG/usr/lib/mm-cut" "$PKG/usr/bin" \
+            "$PKG/usr/share/applications" \
+            "$PKG/usr/share/icons/hicolor/512x512/apps"
+          cp -a build/linux/x64/release/bundle/. "$PKG/usr/lib/mm-cut/"
+          cat > "$PKG/usr/bin/mm-cut" <<'EOF'
+          #!/bin/sh
+          exec /usr/lib/mm-cut/mm_cut "$@"
+          EOF
+          chmod 755 "$PKG/usr/bin/mm-cut"
+          cat > "$PKG/usr/share/applications/mm-cut.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=Mm Cut
+          Comment=Free cross-platform video editor (Flutter + Rust)
+          Exec=mm-cut %U
+          Icon=mm-cut
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Video;Editor;
+          EOF
+          cp macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png \
+            "$PKG/usr/share/icons/hicolor/512x512/apps/mm-cut.png"
+          INSTALLED_KB=$(du -sk "$PKG/usr" | cut -f1)
+          cat > "$PKG/DEBIAN/control" <<EOF
+          Package: mm-cut
+          Version: ${VERSION}
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Installed-Size: ${INSTALLED_KB}
+          Depends: libgtk-3-0, libglib2.0-0, liblzma5, libstdc++6, libc6
+          Maintainer: Arkar Yan <hidecard@users.noreply.github.com>
+          Homepage: https://github.com/hidecard/mm-cut
+          Description: Mm Cut - free cross-platform video editor
+           Flutter UI + Rust core video editor with on-device auto
+           captions, AI background removal and Burmese AI voice.
+           No API, no watermark.
+          EOF
+          chmod 755 "$PKG/DEBIAN"
+          chmod -R a+rX "$PKG/usr"
+          dpkg-deb --build --root-owner-group "$PKG" mm-cut-linux.deb
+          dpkg-deb --info mm-cut-linux.deb
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-linux
-          path: mm-cut-linux.tar.gz
+          path: |
+            mm-cut-linux.tar.gz
+            mm-cut-linux.deb
           if-no-files-found: error
           retention-days: 30
 
@@ -196,10 +306,24 @@ jobs:
         run: |
           cd build/macos/Build/Products/Release
           zip -r ../../../../../mm-cut-macos.zip mm_cut.app
+      # DMG with the app + /Applications symlink (drag to install).
+      # Unsigned, same as the zip: first launch right-click > Open.
+      - name: Build macOS DMG
+        run: |
+          set -euo pipefail
+          rm -rf dmg-root
+          mkdir dmg-root
+          cp -R build/macos/Build/Products/Release/mm_cut.app dmg-root/
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "Mm Cut" -srcfolder dmg-root \
+            -ov -format UDZO mm-cut-macos.dmg
+          ls -lh mm-cut-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-macos
-          path: mm-cut-macos.zip
+          path: |
+            mm-cut-macos.zip
+            mm-cut-macos.dmg
           if-no-files-found: error
           retention-days: 30
 
@@ -220,38 +344,37 @@ jobs:
           - runner: macos-latest
             os_label: macos
     env:
+      # whisper.cpp pinned release (MIT). Bump deliberately, with a
+      # smoke transcription, never floating master.
       WHISPER_TAG: v1.9.6
     steps:
       - uses: actions/checkout@v4
-      - name: Clone whisper.cpp
+      - name: Clone whisper.cpp at the pinned tag
         shell: bash
         run: git clone --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp.git whisper-src
-      - name: Build whisper-cli (static, Release)
+      - name: Build whisper-cli (static, CPU)
         shell: bash
         run: |
           cmake -S whisper-src -B whisper-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
           cmake --build whisper-build --config Release --target whisper-cli -j 4
-      - name: Package sidecar
+      - name: Package sidecars folder
         shell: bash
         run: |
-          set -euo pipefail
           mkdir -p sidecars
           cp whisper-src/LICENSE sidecars/whisper.cpp-LICENSE.txt
           if [ -f whisper-build/bin/Release/whisper-cli.exe ]; then
             cp whisper-build/bin/Release/whisper-cli.exe sidecars/
-          elif [ -f whisper-build/bin/Release/whisper-cli ]; then
-            cp whisper-build/bin/Release/whisper-cli sidecars/
           elif [ -f whisper-build/bin/whisper-cli.exe ]; then
             cp whisper-build/bin/whisper-cli.exe sidecars/
           else
             cp whisper-build/bin/whisper-cli sidecars/
           fi
           ls -la sidecars
-      - name: Zip sidecar (Windows)
+      - name: Zip sidecars (Windows)
         if: matrix.os_label == 'windows'
         shell: pwsh
-        run: Compress-Archive -Path sidecars -DestinationPath "mm-cut-sidecars-${{ matrix.os_label }}.zip"
-      - name: Zip sidecar (Unix)
+        run: Compress-Archive -Path sidecars -DestinationPath mm-cut-sidecars-windows.zip
+      - name: Zip sidecars (Unix)
         if: matrix.os_label != 'windows'
         shell: bash
         run: zip -r "mm-cut-sidecars-${{ matrix.os_label }}.zip" sidecars
@@ -262,12 +385,67 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-onnx-runner:
+    name: Build ONNX matting sidecar (${{ matrix.os_label }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            os_label: windows
+          - runner: ubuntu-latest
+            os_label: linux
+          - runner: macos-latest
+            os_label: macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # ort feature pulls ONNX Runtime binaries at build time
+      # (ort =2.0.0-rc.15 pinned in the crate). Default test job
+      # stays offline-safe without the feature.
+      - name: Build mm-cut-matting (ort feature)
+        working-directory: tools/mm-cut-onnx-runner
+        run: cargo build --release --features ort --bin mm-cut-matting
+      - name: Package sidecars folder
+        shell: bash
+        run: |
+          mkdir -p sidecars
+          if [ -f tools/mm-cut-onnx-runner/target/release/mm-cut-matting.exe ]; then
+            cp tools/mm-cut-onnx-runner/target/release/mm-cut-matting.exe sidecars/
+          else
+            cp tools/mm-cut-onnx-runner/target/release/mm-cut-matting sidecars/
+          fi
+          # Any ONNX Runtime shared library the build produced must
+          # ship next to the binary.
+          find tools/mm-cut-onnx-runner/target/release -maxdepth 1 \
+            \( -name 'libonnxruntime*' -o -name 'onnxruntime.dll' \) \
+            -exec cp {} sidecars/ \; || true
+          ls -la sidecars
+      - name: Zip sidecars (Windows)
+        if: matrix.os_label == 'windows'
+        shell: pwsh
+        run: Compress-Archive -Path sidecars -DestinationPath mm-cut-onnx-windows.zip
+      - name: Zip sidecars (Unix)
+        if: matrix.os_label != 'windows'
+        shell: bash
+        run: zip -r "mm-cut-onnx-${{ matrix.os_label }}.zip" sidecars
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-cut-onnx-${{ matrix.os_label }}
+          path: mm-cut-onnx-${{ matrix.os_label }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
   release-assets:
     name: Attach assets to release
     # Run even if one platform build failed, so the platforms that did
     # build still reach the release; the run itself stays red.
     if: always() && startsWith(github.ref, 'refs/tags/v')
-    needs: [build-web, build-android, build-windows, build-linux, build-macos, build-sidecars]
+    needs: [build-web, build-android, build-windows, build-linux, build-macos, build-sidecars, build-onnx-runner]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -288,12 +466,14 @@ jobs:
           [ -f mm-cut-web.zip ] && mv mm-cut-web.zip "mm-cut-web-${TAG}.zip"
           [ -f app-release.apk ] && mv app-release.apk "mm-cut-android-${TAG}.apk"
           [ -f mm-cut-windows.zip ] && mv mm-cut-windows.zip "mm-cut-windows-${TAG}.zip"
+          [ -f mm-cut-windows-setup.exe ] && mv mm-cut-windows-setup.exe "mm-cut-windows-${TAG}-setup.exe"
           [ -f mm-cut-linux.tar.gz ] && mv mm-cut-linux.tar.gz "mm-cut-linux-${TAG}.tar.gz"
+          [ -f mm-cut-linux.deb ] && mv mm-cut-linux.deb "mm-cut-linux-${TAG}.deb"
           [ -f mm-cut-macos.zip ] && mv mm-cut-macos.zip "mm-cut-macos-${TAG}.zip"
+          [ -f mm-cut-macos.dmg ] && mv mm-cut-macos.dmg "mm-cut-macos-${TAG}.dmg"
           for os in windows linux macos; do
-            if [ -f "mm-cut-sidecars-${os}.zip" ]; then
-              mv "mm-cut-sidecars-${os}.zip" "mm-cut-sidecars-${os}-${TAG}.zip"
-            fi
+            [ -f "mm-cut-sidecars-${os}.zip" ] && mv "mm-cut-sidecars-${os}.zip" "mm-cut-sidecars-${os}-${TAG}.zip"
+            [ -f "mm-cut-onnx-${os}.zip" ] && mv "mm-cut-onnx-${os}.zip" "mm-cut-onnx-${os}-${TAG}.zip"
           done
           sha256sum mm-cut-* > SHA256SUMS
           cat SHA256SUMS

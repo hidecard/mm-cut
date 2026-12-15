@@ -7,6 +7,7 @@ import 'core/sidecar_factory.dart';
 import 'core/bridge_core_service.dart';
 import 'core/rust_bridge.dart';
 import 'ui/editor_screen.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,36 +33,39 @@ Future<void> main() async {
 
 /// Mm Cut — free, no-API, on-device cross-platform video editor.
 ///
-/// Flutter UI + Rust core (`rust_core/`). Light/dark follows the system;
-/// there is no theme toggle by design.
-class MmCutApp extends StatelessWidget {
+/// Flutter UI + Rust core (`rust_core/`). Dark editor theme by
+/// default (professional near-black stage); light mode via the
+/// top-bar toggle.
+class MmCutApp extends StatefulWidget {
   const MmCutApp({super.key, this.gateway});
 
   /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
   final BridgeCoreService? gateway;
 
   @override
+  State<MmCutApp> createState() => _MmCutAppState();
+}
+
+class _MmCutAppState extends State<MmCutApp> {
+  ThemeMode _mode = ThemeMode.dark;
+
+  @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF0E7C66);
     return MaterialApp(
       title: 'Mm Cut',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.light,
+      theme: MmCutTheme.light(),
+      darkTheme: MmCutTheme.dark(),
+      themeMode: _mode,
+      home: EditorScreen(
+        gateway: widget.gateway,
+        isDark: _mode == ThemeMode.dark,
+        onToggleTheme: () => setState(
+          () => _mode = _mode == ThemeMode.dark
+              ? ThemeMode.light
+              : ThemeMode.dark,
         ),
-        useMaterial3: true,
       ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      themeMode: ThemeMode.system,
-      home: EditorScreen(gateway: gateway),
     );
   }
 }

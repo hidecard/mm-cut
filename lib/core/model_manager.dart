@@ -137,12 +137,53 @@ const List<ModelSpec> modelCatalog = [
     commercialUseAllowed: true,
   ),
   ModelSpec(
-    id: 'burmese-tts-apache',
+    id: 'nara-mini-shoon',
     job: AiJobKind.aiVoice,
-    displayName: 'Burmese TTS, Apache-licensed voice (sherpa-onnx)',
-    fileName: 'burmese-tts.onnx',
-    approxSizeMb: 60,
-    license: 'Apache-2.0 (target)',
+    displayName: 'Nara Mini v1 Burmese voice — Shoon (ONNX package)',
+    fileName: 'nara-mini-1-shoon.nara',
+    approxSizeMb: 173,
+    license: 'Apache-2.0',
+    commercialUseAllowed: true,
+    // Pinned 2026-12-15 from the official HF repo and verified
+    // firsthand: downloaded 173,121,142 bytes, zip containing
+    // encoder.onnx/decoder.onnx/voice.json/manifest.json, SHA-256
+    // below matches upstream SHA256SUMS, LICENSE is Apache-2.0 and
+    // NOTICE credits Nara contributors / Kokoro / VoxCPM2.
+    // Attribution must be preserved on redistribution.
+    // See docs/ai-models.md.
+    downloadUrl:
+        'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara',
+    sha256: 'e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4',
+    sizeBytes: 173121142,
+  ),
+  // The other three Nara Mini v1 voices are per-voice packages of the
+  // same size/license; each is pinned only after its own download +
+  // SHA-256 verification, so install stays honestly disabled for now.
+  ModelSpec(
+    id: 'nara-mini-thazin',
+    job: AiJobKind.aiVoice,
+    displayName: 'Nara Mini v1 Burmese voice — Thazin (ONNX package)',
+    fileName: 'nara-mini-1-thazin.nara',
+    approxSizeMb: 173,
+    license: 'Apache-2.0',
+    commercialUseAllowed: true,
+  ),
+  ModelSpec(
+    id: 'nara-mini-ko-banyar',
+    job: AiJobKind.aiVoice,
+    displayName: 'Nara Mini v1 Burmese voice — Ko Banyar (ONNX package)',
+    fileName: 'nara-mini-1-ko-banyar.nara',
+    approxSizeMb: 173,
+    license: 'Apache-2.0',
+    commercialUseAllowed: true,
+  ),
+  ModelSpec(
+    id: 'nara-mini-htet-myat',
+    job: AiJobKind.aiVoice,
+    displayName: 'Nara Mini v1 Burmese voice — Htet Myat (ONNX package)',
+    fileName: 'nara-mini-1-htet-myat.nara',
+    approxSizeMb: 173,
+    license: 'Apache-2.0',
     commercialUseAllowed: true,
   ),
   ModelSpec(

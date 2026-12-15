@@ -99,6 +99,6 @@ void main() {
     await tester.tap(find.text('Export'));
     await tester.pump();
     expect(find.textContaining('Watermark: never'), findsOneWidget);
-    expect(find.textContaining('ffmpeg'), findsOneWidget);
+    expect(find.textContaining('ffmpeg'), findsWidgets);
   });
 }

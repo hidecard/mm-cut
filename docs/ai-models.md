@@ -24,6 +24,7 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 |---|---|---|---|---|
 | Auto captions | Whisper base (multilingual) | 147,951,465 B | MIT | **Pinned** (below); Burmese + English |
 | Auto captions | Whisper small | ~250 MB | MIT | Better Burmese accuracy, slower on phones |
+| Background remove | U²-Net portable (u2netp, ONNX) | 4,574,861 B | Apache-2.0 / MIT | **Pinned** (below); salient-object matting |
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
 | AI voice (Burmese) | Apache-licensed Burmese TTS via sherpa-onnx | ~60 MB | Apache-2.0 (target) | Required for public builds |
@@ -57,7 +58,10 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 |---|---|---|---|---|---|
 | Whisper base `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin | 147,951,465 B | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; whisper.cpp built from source in the dev VM transcribed its JFK sample correctly with this exact file (English; Burmese speech not yet smoke-tested) |
 
-Attribution: OpenAI Whisper (MIT), ggml conversion by whisper.cpp
+| U²-Net portable `u2netp.onnx` | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx | 4,574,861 B | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | Apache-2.0 (U-2-Net LICENSE) / MIT (rembg LICENSE.txt) | 2026-12-15: downloaded, ONNX protobuf header checked, hashed, both licenses read firsthand; matting smoke test **not run** — no onnxruntime in the dev VM or its local package cache, stated plainly rather than faked |
+
+Attribution: OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
+U-2-Net (Apache-2.0), ONNX model hosted by rembg (MIT).
 (ggerganov). The model file is downloaded by the user through the
 model manager; it is never committed to this repo.
 
@@ -72,7 +76,7 @@ model manager; it is never committed to this repo.
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **Whisper base is installable** (pinned above); every other entry
+- **Whisper base and u2netp are installable** (pinned above); every other entry
   still needs its real download URL, SHA-256 and exact size pinned
   from a verified source first. Until then those panels show the
   reason and keep install disabled.
@@ -82,6 +86,14 @@ model manager; it is never committed to this repo.
   picker, Generate gated on model installed + runner available. The
   whisper sidecar binary is **not bundled yet**, so in-app
   transcription stays honestly disabled until packaging lands.
+- Background-removal pipeline groundwork is in
+  (`lib/core/background_remove.dart`,
+  `rust_core/src/background_remove.rs`): FFmpeg frame-extraction plan,
+  ONNX matting runner abstraction, alpha-composite plan
+  (transparent ProRes 4444 / blurred / solid color), background-style
+  picker, Remove gated on model installed + runner available. The
+  ONNX runtime sidecar is **not bundled yet**, so in-app removal
+  stays honestly disabled until packaging lands.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

@@ -50,6 +50,12 @@ possible); AI panels never fake a result.
 
 ## Stage 4 — AI background removal (on-device)
 
+- [x] Pipeline groundwork: u2netp ONNX model pinned + installable
+      (verified download/SHA-256/licenses), frame-extraction plan,
+      matting runner abstraction, alpha-composite plan
+      (transparent/blur/color), style picker, gated Remove button;
+      matting smoke test not run (no onnxruntime in dev VM)
+- [ ] Bundle ONNX runtime sidecar per platform + in-app removal
 - [ ] MediaPipe selfie segmentation for live preview
 - [ ] ONNX matting (e.g. MODNet) for quality export
 - [ ] Replace with color / image / blur; edge feathering

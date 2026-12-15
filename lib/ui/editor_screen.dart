@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/auto_caption.dart';
 import '../core/bridge_core_service.dart';
 import '../core/core_service.dart';
 import '../core/export_executor.dart';
@@ -10,6 +11,7 @@ import '../core/file_picker_media_picker.dart';
 import '../core/media_import.dart';
 import '../core/media_probe_factory.dart';
 import '../core/model_manager.dart';
+import '../core/model_manager_factory.dart';
 import '../core/models.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
@@ -22,6 +24,8 @@ class EditorScreen extends StatefulWidget {
     this.mediaPicker,
     this.mediaProbe,
     this.exportExecutor,
+    this.modelManager,
+    this.whisperRunner,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -40,6 +44,14 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the platform FFmpeg executor
   /// (real process on native, honest unavailable on web).
   final ExportExecutor? exportExecutor;
+
+  /// Injectable for tests; defaults to the platform model manager
+  /// (real HTTPS download + disk cache on native, honest web stub).
+  final LocalModelManager? modelManager;
+
+  /// Injectable for tests; defaults to the honest unavailable runner
+  /// until a whisper.cpp sidecar is bundled per platform.
+  final WhisperRunner? whisperRunner;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -151,16 +163,22 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => _exportPlanText = plan.join(' '));
   }
 
-  /// Real download/verify/cache state machine. Catalog entries are not
-  /// installable until their URL + SHA-256 are pinned, so install buttons
-  /// stay honestly disabled with the reason shown (docs/ai-models.md).
-  late final LocalModelManager _models = LocalModelManager(
-    downloader: const UnavailableModelDownloader(),
-    storage: InMemoryModelStorage(),
-    onStateChanged: (_) {
-      if (mounted) setState(() {});
-    },
-  );
+  /// Real download/verify/cache state machine. Whisper base is pinned
+  /// (verified URL + SHA-256), so its install button is live on native;
+  /// unpinned entries stay honestly disabled (docs/ai-models.md).
+  late final LocalModelManager _models =
+      widget.modelManager ??
+      createDefaultModelManager(
+        onStateChanged: (_) {
+          if (mounted) setState(() {});
+        },
+      );
+
+  late final WhisperRunner _whisper =
+      widget.whisperRunner ?? const UnavailableWhisperRunner();
+  CaptionLanguage _captionLanguage = CaptionLanguage.auto;
+  bool _captioning = false;
+  String? _captionStatus;
 
   double get _total => widget.core.totalDuration(_clips);
   Clip? get _selectedClip =>
@@ -1053,8 +1071,109 @@ class _EditorScreenState extends State<EditorScreen> {
           'Models download once, are SHA-256-verified, then run offline. '
           'See docs/ai-models.md.',
         ),
+        if (kind == AiJobKind.autoCaption) ...[
+          const SizedBox(height: 16),
+          _autoCaptionControls(),
+        ],
       ],
     );
+  }
+
+  Widget _autoCaptionControls() {
+    final blocker = autoCaptionBlocker(
+      models: _models,
+      runner: _whisper,
+      clips: _clips,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Generate captions',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final lang in CaptionLanguage.values)
+              ChoiceChip(
+                label: Text(lang.label),
+                selected: _captionLanguage == lang,
+                onSelected: _captioning
+                    ? null
+                    : (_) => setState(() => _captionLanguage = lang),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          // Enabled only when the model is installed AND a real
+          // whisper runner is available; otherwise the exact blocker
+          // is shown below. Cues are never fabricated.
+          onPressed: blocker == null && !_captioning ? _runAutoCaption : null,
+          icon: const Icon(Icons.subtitles_outlined),
+          label: Text(_captioning ? 'Generating…' : 'Generate captions'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _captionStatus ??
+              blocker ??
+              'Ready: audio is extracted locally and transcribed '
+                  'on-device. Burmese captions need review — Whisper '
+                  'base makes errors on lower-resource languages.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _runAutoCaption() async {
+    final blocker = autoCaptionBlocker(
+      models: _models,
+      runner: _whisper,
+      clips: _clips,
+    );
+    if (blocker != null) {
+      _snack(blocker);
+      return;
+    }
+    setState(() {
+      _captioning = true;
+      _captionStatus = 'Extracting audio…';
+    });
+    try {
+      final modelPath = await _models.installedPathOf('whisper-base');
+      if (modelPath == null) {
+        throw StateError('Whisper model file missing from cache.');
+      }
+      final cues = await _whisper.transcribe(
+        modelPath: modelPath,
+        wavPath: 'mm-cut-caption-audio.wav',
+        language: _captionLanguage,
+        onProgress: (stage) {
+          if (mounted) setState(() => _captionStatus = stage);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _cues
+          ..clear()
+          ..addAll(cues);
+        _captionStatus =
+            'Generated ${cues.length} cues — review and edit them '
+            'in the Captions tab.';
+      });
+      _refreshSrt();
+      _snack('Auto captions generated: ${cues.length} cues.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _captionStatus = 'Auto caption failed: $error');
+      }
+      _snack('Auto caption failed: $error');
+    } finally {
+      if (mounted) setState(() => _captioning = false);
+    }
   }
 
   Widget _modelRow(ModelSpec spec) {

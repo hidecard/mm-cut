@@ -4,7 +4,27 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.4 in preparation
+## [Unreleased] — 0.1.5 in preparation
+
+### Added
+
+- u2netp background-matting model pinned and installable:
+  `u2netp.onnx` (U²-Net portable, ONNX) from the rembg release host,
+  verified firsthand 2026-12-15 — 4,574,861 bytes, SHA-256
+  `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8`,
+  U-2-Net Apache-2.0 / rembg MIT licenses read firsthand. Install in
+  the AI Remove panel really downloads/verifies/caches it on native.
+- Background-removal groundwork: FFmpeg frame-extraction plan, ONNX
+  matting runner abstraction (process-backed + honest unavailable),
+  alpha-composite plan (transparent ProRes 4444 / blurred / solid
+  color), background-style picker and a Remove button gated on model
+  installed + runner available, with the exact blocker shown.
+  Matting smoke test was **not** run — no onnxruntime in the dev VM
+  or its local package cache — and the ONNX sidecar is not bundled
+  yet, so in-app removal stays honestly disabled until packaging.
+- Version aligned at 0.1.5 (app + Rust crate).
+
+## [0.1.4] — in preparation (previous unreleased)
 
 ### Added
 

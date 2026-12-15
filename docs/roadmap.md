@@ -16,10 +16,18 @@ possible); AI panels never fake a result.
 ## Stage 2 — Native wiring + real media
 
 - [ ] flutter_rust_bridge: UI calls the Rust core natively on all platforms
+      (deps + codegen verified obtainable 2026-12-15; see
+      architecture.md "FRB wiring status" for exact remaining steps)
 - [ ] Import real video/photo/audio; thumbnails + waveform
+      (picker/probe interfaces + no-fake-duration clip factory landed;
+      platform picker + ffprobe wiring remains)
 - [ ] Bundled FFmpeg export execution with progress (plan already generated)
 - [ ] Project save/load (JSON), undo/redo
-- [ ] Model manager: download-once, SHA-256 verify, cache, delete
+- [x] Model manager core: download-once state machine, SHA-256 verify
+      (pure Dart + pure Rust, known-answer tested), cache layout, delete,
+      progress + failure reporting; AI panels show real manager state
+- [ ] Pin each model's real download URL + SHA-256 + size in the catalog
+      (install buttons stay disabled until then — never fake a source)
 
 ## Stage 3 — Auto captions (on-device)
 

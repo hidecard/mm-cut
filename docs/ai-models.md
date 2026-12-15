@@ -51,9 +51,20 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 - Offline Burmese TTS will sound less natural than cloud neural voices.
   That is the trade for free + offline + no API, and the UI says so.
 
-## Download / cache plan (stage 2)
+## Download / cache (manager core landed, sources not yet pinned)
 
-- Model manager UI per feature: size, license, download, verify, delete.
-- Resume-able download, SHA-256 check before first use, storage shown.
-- Models live in app-support storage, outside project files; deleting a
-  model never deletes a project.
+- Model manager core is implemented and tested on both sides
+  (`lib/core/model_manager.dart`, `rust_core/src/models.rs`): state machine
+  `notInstalled → downloading → verifying → installed / failed`, progress
+  and failure reporting, delete, cache layout `models/<id>/<file>`.
+- SHA-256 verification uses pure-Dart and pure-Rust implementations
+  (no new dependencies), pinned by NIST known-answer tests. Bytes that
+  fail verification are discarded, never cached.
+- Native boundaries exist: HTTPS downloader + on-disk storage with atomic
+  `.part` writes (`lib/core/model_manager_io.dart`).
+- **No catalog entry is installable yet**: each model's real download URL,
+  SHA-256 and exact size must be pinned from a verified source first.
+  Until then the AI panels show the reason and keep install disabled.
+- Still planned: resumable downloads, storage-usage display, wiring the
+  app-support directory per platform. Models live outside project files;
+  deleting a model never deletes a project.

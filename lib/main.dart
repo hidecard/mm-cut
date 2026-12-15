@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'core/rust_bridge.dart';
 import 'ui/editor_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Stage 2: load the Rust core when its native library is linked;
+  // otherwise the Dart core implementation stays in charge (honest
+  // fallback, see lib/core/rust_bridge.dart).
+  await tryInitRustCore();
   runApp(const MmCutApp());
 }
 

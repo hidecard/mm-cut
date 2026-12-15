@@ -1,40 +1,86 @@
-import 'models.dart';
+import 'dart:typed_data';
 
-/// On-device AI model management (stage 2 interface, defined now).
+import 'models.dart';
+import 'sha256.dart';
+
+/// On-device AI model management.
 ///
 /// Principle: models are downloaded once from a public file host, verified
 /// by SHA-256, cached in app storage, and then run fully offline. There is
 /// no inference API, no API key and no per-use fee — ever.
-enum ModelState { notInstalled, downloading, installed, failed }
+///
+/// The download/verify/cache state machine below is real and unit-tested
+/// (test/model_manager_test.dart). A catalog entry becomes installable
+/// only when its [ModelSpec.downloadUrl] and [ModelSpec.sha256] are pinned
+/// to a real, verified source; until then the UI keeps the install button
+/// disabled with the reason shown — Mm Cut never pretends a model exists.
+enum ModelState { notInstalled, downloading, verifying, installed, failed }
 
 class ModelSpec {
   const ModelSpec({
     required this.id,
     required this.job,
     required this.displayName,
+    required this.fileName,
     required this.approxSizeMb,
     required this.license,
     required this.commercialUseAllowed,
+    this.downloadUrl,
+    this.sha256,
+    this.sizeBytes,
   });
 
   final String id;
   final AiJobKind job;
   final String displayName;
+
+  /// File name inside the model cache: `models/<id>/<fileName>`.
+  final String fileName;
   final int approxSizeMb;
   final String license;
 
   /// False for e.g. Meta MMS-TTS (CC BY-NC 4.0): usable for personal
   /// testing, but a public/commercial build must ship an Apache/MIT voice.
   final bool commercialUseAllowed;
+
+  /// Pinned one-time download source. Null until the exact model file and
+  /// host are verified; a null URL means "not installable yet".
+  final String? downloadUrl;
+
+  /// Expected SHA-256 (lowercase hex) of the downloaded file. Null until
+  /// pinned together with [downloadUrl].
+  final String? sha256;
+
+  /// Exact expected size in bytes, when pinned. Drives download progress.
+  final int? sizeBytes;
+
+  /// A model can be installed only with a real URL *and* checksum.
+  bool get installable =>
+      downloadUrl != null &&
+      downloadUrl!.isNotEmpty &&
+      sha256 != null &&
+      sha256!.length == 64;
+
+  /// Why install is unavailable, or null when [installable].
+  String? get unavailableReason => installable
+      ? null
+      : 'Download source not pinned yet — model file, host and SHA-256 '
+            'are verified before this button is enabled. '
+            'See docs/ai-models.md.';
+
+  /// Cache-relative path of the installed model file.
+  String get cachePath => 'models/$id/$fileName';
 }
 
-/// Candidate models per job. Final picks are verified in stage 2; sizes are
-/// approximate one-time downloads. See docs/ai-models.md.
+/// Candidate models per job. Final picks are verified before their
+/// download URL + SHA-256 are pinned here; sizes are approximate one-time
+/// downloads. See docs/ai-models.md.
 const List<ModelSpec> modelCatalog = [
   ModelSpec(
     id: 'whisper-base',
     job: AiJobKind.autoCaption,
     displayName: 'Whisper base (multilingual, Burmese + English)',
+    fileName: 'ggml-base.bin',
     approxSizeMb: 80,
     license: 'MIT',
     commercialUseAllowed: true,
@@ -43,6 +89,7 @@ const List<ModelSpec> modelCatalog = [
     id: 'whisper-small',
     job: AiJobKind.autoCaption,
     displayName: 'Whisper small (better Burmese accuracy, slower)',
+    fileName: 'ggml-small.bin',
     approxSizeMb: 250,
     license: 'MIT',
     commercialUseAllowed: true,
@@ -51,6 +98,7 @@ const List<ModelSpec> modelCatalog = [
     id: 'mediapipe-selfie-segmenter',
     job: AiJobKind.backgroundRemove,
     displayName: 'MediaPipe selfie segmenter (fast preview)',
+    fileName: 'selfie_segmenter.tflite',
     approxSizeMb: 1,
     license: 'Apache-2.0',
     commercialUseAllowed: true,
@@ -59,6 +107,7 @@ const List<ModelSpec> modelCatalog = [
     id: 'modnet-matting',
     job: AiJobKind.backgroundRemove,
     displayName: 'MODNet portrait matting (quality export)',
+    fileName: 'modnet.onnx',
     approxSizeMb: 13,
     license: 'Apache-2.0',
     commercialUseAllowed: true,
@@ -67,6 +116,7 @@ const List<ModelSpec> modelCatalog = [
     id: 'burmese-tts-apache',
     job: AiJobKind.aiVoice,
     displayName: 'Burmese TTS, Apache-licensed voice (sherpa-onnx)',
+    fileName: 'burmese-tts.onnx',
     approxSizeMb: 60,
     license: 'Apache-2.0 (target)',
     commercialUseAllowed: true,
@@ -75,50 +125,205 @@ const List<ModelSpec> modelCatalog = [
     id: 'mms-tts-mya',
     job: AiJobKind.aiVoice,
     displayName: 'Meta MMS-TTS Burmese (personal testing only)',
+    fileName: 'mms-tts-mya.onnx',
     approxSizeMb: 57,
     license: 'CC BY-NC 4.0',
     commercialUseAllowed: false,
   ),
 ];
 
+/// Streams model bytes from a URL. Implemented with `dart:io` HttpClient
+/// on native platforms (model_downloader_io.dart); tests use a fake.
+abstract class ModelDownloader {
+  Stream<List<int>> download(Uri url);
+}
+
+/// Where verified model files live, addressed by [ModelSpec.cachePath].
+/// Native builds back this with the app-support directory; tests and the
+/// web preview use [InMemoryModelStorage].
+abstract class ModelStorage {
+  Future<bool> exists(String cachePath);
+  Future<void> write(String cachePath, List<int> bytes);
+  Future<Uint8List?> read(String cachePath);
+  Future<void> delete(String cachePath);
+}
+
+class InMemoryModelStorage implements ModelStorage {
+  final Map<String, Uint8List> _files = {};
+
+  @override
+  Future<bool> exists(String cachePath) async => _files.containsKey(cachePath);
+
+  @override
+  Future<void> write(String cachePath, List<int> bytes) async {
+    _files[cachePath] = Uint8List.fromList(bytes);
+  }
+
+  @override
+  Future<Uint8List?> read(String cachePath) async => _files[cachePath];
+
+  @override
+  Future<void> delete(String cachePath) async {
+    _files.remove(cachePath);
+  }
+}
+
 abstract class ModelManager {
   List<ModelSpec> catalogFor(AiJobKind job);
   ModelState stateOf(String modelId);
 
-  /// Download + SHA-256-verify + cache a model. Stage 2 implementation.
+  /// Download progress 0..1 while downloading, null when unknown/idle.
+  double? progressOf(String modelId);
+
+  /// Human-readable failure reason when state is [ModelState.failed].
+  String? failureOf(String modelId);
+
+  /// Download + SHA-256-verify + cache a model.
   Future<void> install(String modelId);
   Future<void> remove(String modelId);
 }
 
-/// v0.1 implementation: honest empty state. Nothing is installed and
-/// install() refuses rather than pretending.
-class EmptyModelManager implements ModelManager {
-  const EmptyModelManager();
+/// Real model manager: download → verify SHA-256 → cache, with an honest
+/// state machine. Refuses (rather than pretending) when a catalog entry
+/// has no pinned URL+checksum, and rejects checksum mismatches without
+/// caching the bad bytes.
+class LocalModelManager implements ModelManager {
+  LocalModelManager({
+    required this.downloader,
+    required this.storage,
+    List<ModelSpec> catalog = modelCatalog,
+    void Function(String modelId)? onStateChanged,
+  }) : _catalog = catalog,
+       _onStateChanged = onStateChanged;
 
-  @override
-  List<ModelSpec> catalogFor(AiJobKind job) =>
-      modelCatalog.where((m) => m.job == job).toList();
+  final ModelDownloader downloader;
+  final ModelStorage storage;
+  final List<ModelSpec> _catalog;
+  final void Function(String modelId)? _onStateChanged;
 
-  void _requireKnown(String modelId) {
-    if (!modelCatalog.any((m) => m.id == modelId)) {
-      throw ArgumentError('Unknown model id: $modelId');
+  final Map<String, ModelState> _states = {};
+  final Map<String, double?> _progress = {};
+  final Map<String, String> _failures = {};
+
+  ModelSpec _spec(String modelId) {
+    for (final spec in _catalog) {
+      if (spec.id == modelId) return spec;
     }
+    throw ArgumentError('Unknown model id: $modelId');
+  }
+
+  void _setState(String modelId, ModelState state) {
+    _states[modelId] = state;
+    _onStateChanged?.call(modelId);
   }
 
   @override
+  List<ModelSpec> catalogFor(AiJobKind job) =>
+      _catalog.where((m) => m.job == job).toList();
+
+  @override
   ModelState stateOf(String modelId) {
-    _requireKnown(modelId);
-    return ModelState.notInstalled;
+    _spec(modelId);
+    return _states[modelId] ?? ModelState.notInstalled;
+  }
+
+  @override
+  double? progressOf(String modelId) {
+    _spec(modelId);
+    return _progress[modelId];
+  }
+
+  @override
+  String? failureOf(String modelId) {
+    _spec(modelId);
+    return _failures[modelId];
+  }
+
+  /// Cache path of the model file once installed, else null.
+  Future<String?> installedPathOf(String modelId) async {
+    final spec = _spec(modelId);
+    if (stateOf(modelId) != ModelState.installed) return null;
+    return await storage.exists(spec.cachePath) ? spec.cachePath : null;
   }
 
   @override
   Future<void> install(String modelId) async {
-    _requireKnown(modelId);
-    throw StateError('Model download arrives in stage 2 (model: $modelId).');
+    final spec = _spec(modelId);
+    if (!spec.installable) {
+      throw StateError(
+        'Model $modelId is not installable yet: ${spec.unavailableReason}',
+      );
+    }
+    final current = stateOf(modelId);
+    if (current == ModelState.installed) return;
+    if (current == ModelState.downloading || current == ModelState.verifying) {
+      throw StateError('Model $modelId is already being installed.');
+    }
+
+    _failures.remove(modelId);
+    _progress[modelId] = spec.sizeBytes == null ? null : 0;
+    _setState(modelId, ModelState.downloading);
+    try {
+      final bytes = BytesBuilder(copy: false);
+      var received = 0;
+      await for (final chunk in downloader.download(
+        Uri.parse(spec.downloadUrl!),
+      )) {
+        bytes.add(chunk);
+        received += chunk.length;
+        final total = spec.sizeBytes;
+        if (total != null && total > 0) {
+          _progress[modelId] = (received / total).clamp(0, 1).toDouble();
+          _onStateChanged?.call(modelId);
+        }
+      }
+      final data = bytes.takeBytes();
+
+      _setState(modelId, ModelState.verifying);
+      final actual = sha256Hex(data);
+      if (actual != spec.sha256!.toLowerCase()) {
+        // Never cache unverified bytes.
+        await storage.delete(spec.cachePath);
+        _failures[modelId] =
+            'SHA-256 mismatch (expected ${spec.sha256}, got $actual). '
+            'Download discarded.';
+        _progress[modelId] = null;
+        _setState(modelId, ModelState.failed);
+        throw StateError(_failures[modelId]!);
+      }
+
+      await storage.write(spec.cachePath, data);
+      _progress[modelId] = null;
+      _setState(modelId, ModelState.installed);
+    } catch (error) {
+      if (stateOf(modelId) != ModelState.failed) {
+        _failures[modelId] = 'Download failed: $error';
+        _progress[modelId] = null;
+        _setState(modelId, ModelState.failed);
+      }
+      rethrow;
+    }
   }
 
   @override
   Future<void> remove(String modelId) async {
-    _requireKnown(modelId);
+    final spec = _spec(modelId);
+    await storage.delete(spec.cachePath);
+    _failures.remove(modelId);
+    _progress[modelId] = null;
+    _setState(modelId, ModelState.notInstalled);
+  }
+}
+
+/// Downloader used until a native HTTP implementation is wired in the app
+/// entry point. Refuses honestly instead of faking a download.
+class UnavailableModelDownloader implements ModelDownloader {
+  const UnavailableModelDownloader();
+
+  @override
+  Stream<List<int>> download(Uri url) {
+    throw StateError(
+      'No model downloader is wired in this build yet (url: $url).',
+    );
   }
 }

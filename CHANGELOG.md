@@ -4,6 +4,31 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Stage 2 in progress. Still no AI inference and no faked results.
+
+### Added
+
+- flutter_rust_bridge wiring step 1: 2.11.1 pinned on both sides,
+  bindings generated from `rust_core/src/api.rs` and committed
+  (`lib/src/rust/`, `rust_core/src/frb_generated.rs`), guarded
+  `RustLib.init()` at startup with honest Dart fallback. Native library
+  linking (cargokit) + web wasm remain; see docs/architecture.md.
+- Model manager core (Dart + Rust mirror): download → SHA-256 verify →
+  cache state machine (`notInstalled/downloading/verifying/installed/failed`),
+  progress + failure reporting, cache layout `models/<id>/<file>`, delete.
+  SHA-256 implemented in pure Dart and pure Rust (no new dependencies),
+  pinned by NIST known-answer tests. Catalog entries gain
+  `downloadUrl`/`sha256`/`sizeBytes` fields; install stays disabled until
+  a real source is pinned per model. AI panels now list each catalog
+  model with real manager state, size and license.
+- Native model boundaries: HTTPS downloader + on-disk cache storage
+  (`lib/core/model_manager_io.dart`, atomic `.part` writes).
+- Media import preparation: `MediaSource`/`MediaPicker`/`MediaProbe`
+  interfaces and a clip factory that refuses unknown durations instead
+  of fabricating them.
+
 ## [0.1.0] - 2026-12-15
 
 First public test release. Editor shell + Rust core; AI models are planned

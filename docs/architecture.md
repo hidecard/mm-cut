@@ -48,20 +48,42 @@ flowchart TB
 - The Dart side implements the **same logic** behind `CoreService`
   (`lib/core/core_service.dart`) and is unit/widget-tested. This keeps the
   editor fully usable today.
-- **flutter_rust_bridge is not connected yet.** `rust_core/src/api.rs` is the
-  surface it will expose; `ModelManager` and `ExportExecutor` interfaces are
-  defined with honest "not available yet" implementations.
+- **flutter_rust_bridge bindings are generated and committed** (see FRB
+  wiring status below), but the native library is not linked into app
+  builds yet, so at runtime the Dart core stays in charge.
+- The model manager core (download/verify/cache state machine) is real on
+  both sides; no model source is pinned yet, so installs stay disabled.
 - AI panels show model status only. No AI result is ever faked.
 
-## Stage 2 wiring plan (flutter_rust_bridge)
+## FRB wiring status (verified 2026-12-15)
 
-1. Add `flutter_rust_bridge` codegen; generate Dart bindings from `api.rs`.
-2. Build `mm_cut_core` per platform (Android NDK, Windows MSVC, macOS/iOS
-   Xcode, Linux) in CI; link via the bridge's native-assets support.
+Done and verified in the build VM:
+
+- pub.dev and crates.io are reachable; `flutter_rust_bridge` **2.11.1**
+  pinned on both sides (Dart package + Rust crate).
+- `flutter_rust_bridge_codegen 2.11.1` + `cargo-expand` install and run;
+  bindings generated from `rust_core/src/api.rs` into `lib/src/rust/` and
+  `rust_core/src/frb_generated.rs` (config: `flutter_rust_bridge.yaml`).
+  Regenerate with: `flutter_rust_bridge_codegen generate`
+  (note: codegen injects `mod frb_generated;` at the top of `lib.rs` —
+  move it below the `//!` doc comments or Rust fails with E0753).
+- `lib/core/rust_bridge.dart` attempts `RustLib.init()` at startup and
+  falls back honestly to the Dart core when the native library is absent
+  (always on web, until the wasm build lands).
+
+Remaining, in order:
+
+1. Cargokit/native linking per platform (`flutter_rust_bridge_codegen
+   integrate` or manual cargokit wiring for Android/Windows/macOS/Linux/
+   iOS) + Rust toolchain in CI; verify a real `RustLib.init()` and a
+   bridge call (e.g. `coreVersion()`) on Android + Windows CI artifacts.
+2. Web: `flutter_rust_bridge_codegen build-web` wasm artifacts +
+   cross-origin-isolation headers for the web lite build.
 3. Swap `LocalCoreService` for the bridge-backed service behind the same
-   interface; keep Dart tests as the contract, Rust tests as the engine proof.
-4. Add native engines behind the Rust core: sherpa-onnx (captions + voice),
-   ONNX Runtime / MediaPipe (matting), bundled FFmpeg (export).
+   interface; keep Dart tests as the contract, Rust tests as the engine
+   proof.
+4. Add native engines behind the Rust core: sherpa-onnx (captions +
+   voice), ONNX Runtime / MediaPipe (matting), bundled FFmpeg (export).
 
 ## Data model
 

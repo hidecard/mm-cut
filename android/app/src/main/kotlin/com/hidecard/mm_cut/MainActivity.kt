@@ -15,6 +15,13 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "nativeLibraryDir" ->
                         result.success(applicationInfo.nativeLibraryDir)
+                    "appDirs" -> result.success(
+                        mapOf(
+                            "supportDir" to filesDir.absolutePath,
+                            "exportDir" to (getExternalFilesDir(null)?.absolutePath
+                                ?: filesDir.absolutePath),
+                        ),
+                    )
                     else -> result.notImplemented()
                 }
             }

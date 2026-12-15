@@ -4,7 +4,23 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.30 in preparation
+## [0.1.31] — 2026-12-15
+
+### Fixed
+
+- CI: Android FFmpeg cross-build failed — NDK 27 ships no
+  `aarch64-linux-android24-ar`/`-nm` wrappers. Configure now
+  passes `--ar/--nm/--ranlib/--strip` pointing at the LLVM
+  binutils. **Honest note: the v0.1.30 APK therefore shipped
+  without the Android sidecars (FFmpeg/whisper/ONNX), so
+  export and AI jobs still could not run on phone in that
+  build**; v0.1.31 is the first build intended to include them.
+- CI: Windows/Linux FFmpeg download 404 — BtbN moved to the
+  `FFmpeg-Builds` org and its `latest` assets briefly 404
+  while the daily release republishes. URL updated and both
+  downloads now retry with backoff.
+
+## [0.1.30] — 2026-12-15
 
 ### Fixed
 

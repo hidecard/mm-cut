@@ -108,8 +108,20 @@ class UnavailableExportExecutor implements ExportExecutor {
 /// Convenience: build settings from an aspect preset + target height.
 /// Width/height are forced even (libx264/yuv420p requirement) — e.g. 9:16
 /// at 720p height is 404x720, not the invalid odd 405x720.
-ExportSettings settingsFor(AspectPreset preset, int height) {
+ExportSettings settingsFor(
+  AspectPreset preset,
+  int height, {
+  FitMode fitMode = FitMode.pad,
+  bool burnCaptions = false,
+  BackgroundTrack? backgroundTrack,
+}) {
   int even(int v) => v < 2 ? 2 : (v.isOdd ? v - 1 : v);
   final h = even(height);
-  return ExportSettings(width: even((h * preset.ratio).round()), height: h);
+  return ExportSettings(
+    width: even((h * preset.ratio).round()),
+    height: h,
+    fitMode: fitMode,
+    burnCaptions: burnCaptions,
+    backgroundTrack: backgroundTrack,
+  );
 }

@@ -10,14 +10,25 @@ import 'package:flutter/foundation.dart';
 
 import 'media_import.dart';
 
-class FilePickerMediaPicker implements MediaPicker {
+class FilePickerMediaPicker extends MediaPicker {
   const FilePickerMediaPicker();
 
   @override
-  Future<MediaSource?> pickVideo() async {
+  Future<MediaSource?> pickVideo() =>
+      _pick('Import video — Mm Cut', FileType.video);
+
+  @override
+  Future<MediaSource?> pickPhoto() =>
+      _pick('Import photo — Mm Cut', FileType.image);
+
+  @override
+  Future<MediaSource?> pickAudio() =>
+      _pick('Import music — Mm Cut', FileType.audio);
+
+  Future<MediaSource?> _pick(String title, FileType type) async {
     final result = await FilePicker.pickFiles(
-      dialogTitle: 'Import video — Mm Cut',
-      type: FileType.video,
+      dialogTitle: title,
+      type: type,
       allowMultiple: false,
       withData: kIsWeb,
     );

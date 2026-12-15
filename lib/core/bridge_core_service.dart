@@ -32,8 +32,9 @@ abstract class RustBridgeAdapter {
   Future<List<String>> makeExportPlan(
     List<Clip> clips,
     ExportSettings settings,
-    String outputPath,
-  );
+    String outputPath, {
+    String? burnInSrtPath,
+  });
 }
 
 rust_timeline.Clip _toRustClip(Clip c) => rust_timeline.Clip(
@@ -43,6 +44,19 @@ rust_timeline.Clip _toRustClip(Clip c) => rust_timeline.Clip(
   sourceDuration: c.sourceDuration,
   trimStart: c.trimStart,
   trimEnd: c.trimEnd,
+  speed: c.effectiveSpeed,
+  volume: c.effectiveVolume,
+  filter: c.filter.name,
+  fadeIn: c.fadeIn,
+  fadeOut: c.fadeOut,
+  textOverlay: c.textOverlay,
+  hasAudio: c.hasAudio,
+  kind: c.kind.name,
+  imageDuration: c.imageDuration,
+  rotationDeg: c.rotationDeg,
+  flipH: c.flipH,
+  flipV: c.flipV,
+  reversed: c.reversed,
 );
 
 Clip _fromRustClip(rust_timeline.Clip c) => Clip(
@@ -52,6 +66,19 @@ Clip _fromRustClip(rust_timeline.Clip c) => Clip(
   sourceDuration: c.sourceDuration,
   trimStart: c.trimStart,
   trimEnd: c.trimEnd,
+  speed: c.speed,
+  volume: c.volume,
+  filter: FilterPreset.fromName(c.filter),
+  fadeIn: c.fadeIn,
+  fadeOut: c.fadeOut,
+  textOverlay: c.textOverlay,
+  hasAudio: c.hasAudio,
+  kind: ClipKind.fromName(c.kind),
+  imageDuration: c.imageDuration,
+  rotationDeg: c.rotationDeg,
+  flipH: c.flipH,
+  flipV: c.flipV,
+  reversed: c.reversed,
 );
 
 /// Real adapter over the generated bindings. Only construct/use after a
@@ -109,14 +136,19 @@ class GeneratedRustBridgeAdapter implements RustBridgeAdapter {
   Future<List<String>> makeExportPlan(
     List<Clip> clips,
     ExportSettings settings,
-    String outputPath,
-  ) => rust_api.makeExportPlan(
+    String outputPath, {
+    String? burnInSrtPath,
+  }) => rust_api.makeExportPlan(
     clips: clips.map(_toRustClip).toList(),
     settings: rust_export.ExportSettings(
       width: settings.width,
       height: settings.height,
       fps: settings.fps,
       videoBitrateKbps: settings.videoBitrateKbps,
+      fitMode: settings.fitMode.name,
+      burnInSrtPath: settings.burnCaptions ? (burnInSrtPath ?? '') : '',
+      backgroundTrackPath: settings.backgroundTrack?.sourcePath ?? '',
+      backgroundTrackVolume: settings.backgroundTrack?.volume ?? 0.5,
     ),
     outputPath: outputPath,
   );
@@ -188,9 +220,20 @@ class BridgeCoreService {
   Future<List<String>> exportPlan(
     List<Clip> clips,
     ExportSettings settings,
-    String outputPath,
-  ) => _route(
-    (a) => a.makeExportPlan(clips, settings, outputPath),
-    () => _fallback.exportPlan(clips, settings, outputPath),
+    String outputPath, {
+    String? burnInSrtPath,
+  }) => _route(
+    (a) => a.makeExportPlan(
+      clips,
+      settings,
+      outputPath,
+      burnInSrtPath: burnInSrtPath,
+    ),
+    () => _fallback.exportPlan(
+      clips,
+      settings,
+      outputPath,
+      burnInSrtPath: burnInSrtPath,
+    ),
   );
 }

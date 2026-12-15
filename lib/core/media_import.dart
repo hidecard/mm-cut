@@ -64,12 +64,21 @@ class MediaSource {
 
 /// Picks a media file from the device.
 abstract class MediaPicker {
+  const MediaPicker();
   /// Picked video (or null when the user cancels).
   Future<MediaSource?> pickVideo();
+
+  /// Picked photo for an image clip. Default: not wired in this build.
+  Future<MediaSource?> pickPhoto() async =>
+      throw StateError('Photo import is not wired in this build yet.');
+
+  /// Picked audio/music for the background track.
+  Future<MediaSource?> pickAudio() async =>
+      throw StateError('Music import is not wired in this build yet.');
 }
 
 /// Honest placeholder for builds/tests without a platform picker.
-class UnavailableMediaPicker implements MediaPicker {
+class UnavailableMediaPicker extends MediaPicker {
   const UnavailableMediaPicker();
 
   @override
@@ -81,14 +90,31 @@ class UnavailableMediaPicker implements MediaPicker {
   }
 }
 
+/// Real probed metadata. [hasAudio] is null when probing could not
+/// determine it (never guessed); export then assumes audio exists.
+class MediaInfo {
+  const MediaInfo({this.durationSeconds, this.hasAudio, this.hasVideo});
+
+  final double? durationSeconds;
+  final bool? hasAudio;
+  final bool? hasVideo;
+}
+
 /// Probes real media metadata (duration first).
 abstract class MediaProbe {
+  const MediaProbe();
+
   /// Real duration in seconds, or null when it cannot be determined.
   /// Implementations must never guess a duration.
   Future<double?> probeDurationSeconds(MediaSource source);
+
+  /// Duration + stream presence. Default: duration only, audio
+  /// presence unknown.
+  Future<MediaInfo> probeInfo(MediaSource source) async =>
+      MediaInfo(durationSeconds: await probeDurationSeconds(source));
 }
 
-class UnavailableMediaProbe implements MediaProbe {
+class UnavailableMediaProbe extends MediaProbe {
   const UnavailableMediaProbe();
 
   @override
@@ -96,7 +122,7 @@ class UnavailableMediaProbe implements MediaProbe {
 }
 
 /// Probe over in-memory bytes (web picks). Unknown container → null.
-class BytesMediaProbe implements MediaProbe {
+class BytesMediaProbe extends MediaProbe {
   const BytesMediaProbe();
 
   @override
@@ -105,6 +131,72 @@ class BytesMediaProbe implements MediaProbe {
     if (bytes == null || bytes.isEmpty) return null;
     return probeDurationFromBytes(bytes);
   }
+
+  @override
+  Future<MediaInfo> probeInfo(MediaSource source) async {
+    final bytes = source.bytes;
+    if (bytes == null || bytes.isEmpty) return const MediaInfo();
+    return probeInfoFromBytes(bytes);
+  }
+}
+
+/// Duration + audio/video presence from container bytes. MP4/MOV:
+/// `hdlr` handler types (`soun`/`vide`) inside `moov`. WAV: audio.
+/// Unknown container: all null, never guessed.
+MediaInfo probeInfoFromBytes(Uint8List bytes) {
+  final duration = probeDurationFromBytes(bytes);
+  if (parseWavDurationSeconds(bytes) != null) {
+    return MediaInfo(
+      durationSeconds: duration,
+      hasAudio: true,
+      hasVideo: false,
+    );
+  }
+  final handlers = mp4HandlerTypes(bytes);
+  if (handlers.isEmpty) return MediaInfo(durationSeconds: duration);
+  return MediaInfo(
+    durationSeconds: duration,
+    hasAudio: handlers.contains('soun'),
+    hasVideo: handlers.contains('vide'),
+  );
+}
+
+/// All `hdlr` handler types in an ISO-BMFF byte buffer (scans box
+/// structure, not raw substring search, so media payload cannot fake
+/// a handler). Empty when not ISO-BMFF / no moov.
+Set<String> mp4HandlerTypes(Uint8List bytes) {
+  final handlers = <String>{};
+  void scan(int start, int end, int depth) {
+    var offset = start;
+    while (offset + 8 <= end && offset + 8 <= bytes.length) {
+      var size = _u32be(bytes, offset);
+      final type = _boxType(bytes, offset + 4);
+      var header = 8;
+      if (size == 1) {
+        if (offset + 16 > bytes.length) return;
+        size = _u64be(bytes, offset + 8);
+        header = 16;
+      } else if (size == 0) {
+        size = end - offset;
+      }
+      if (size < header) return;
+      final boxEnd = offset + size;
+      final innerEnd = boxEnd <= bytes.length ? boxEnd : bytes.length;
+      if (type == 'hdlr') {
+        // version/flags(4) + pre_defined(4) + handler_type(4)
+        final at = offset + header + 8;
+        if (at + 4 <= innerEnd) handlers.add(_boxType(bytes, at));
+      } else if (depth < 6 &&
+          const {'moov', 'trak', 'mdia', 'minf', 'stbl'}.contains(type)) {
+        scan(offset + header, innerEnd, depth + 1);
+      }
+      if (boxEnd <= offset) return;
+      offset = boxEnd;
+    }
+  }
+
+  if (bytes.length >= 8) scan(0, bytes.length, 0);
+  return handlers;
 }
 
 /// Duration from container bytes, or null when unknown. Tries MP4/MOV
@@ -222,6 +314,7 @@ Clip clipFromSource(
   MediaSource source,
   double? durationSeconds, {
   required String id,
+  bool? hasAudio,
 }) {
   if (durationSeconds == null ||
       !durationSeconds.isFinite ||
@@ -236,5 +329,57 @@ Clip clipFromSource(
     name: source.name,
     sourcePath: source.path,
     sourceDuration: durationSeconds,
+    // Unknown audio presence assumes audio (documented in Clip).
+    hasAudio: hasAudio ?? true,
+  );
+}
+
+/// Builds a still-photo timeline [Clip]. A photo has no intrinsic
+/// duration, so [durationSeconds] is the user's chosen display time
+/// (default 3s, editable 0.5-60s in the editor) — not a probed value
+/// and never presented as one. Export loops the image for exactly
+/// this long and adds silence for its audio slot.
+Clip clipFromImage(
+  MediaSource source, {
+  required String id,
+  double durationSeconds = 3,
+}) {
+  if (source.kind != MediaKind.image) {
+    throw StateError('${source.name} is not a photo (jpg/png/webp/gif).');
+  }
+  final duration = cleanImageDuration(durationSeconds);
+  return Clip(
+    id: id,
+    name: source.name,
+    sourcePath: source.path,
+    sourceDuration: duration,
+    kind: ClipKind.image,
+    imageDuration: duration,
+    hasAudio: false,
+  );
+}
+
+/// Builds a [BackgroundTrack] from a picked audio file. Duration is
+/// the real probed value when known (export loops the track to cover
+/// the timeline either way); unknown duration is allowed here because
+/// looping/trimming does not need it — it is never fabricated.
+BackgroundTrack backgroundTrackFromSource(
+  MediaSource source, {
+  double? durationSeconds,
+  double volume = 0.5,
+}) {
+  if (source.kind != MediaKind.audio) {
+    throw StateError('${source.name} is not an audio file.');
+  }
+  return BackgroundTrack(
+    name: source.name,
+    sourcePath: source.path,
+    volume: cleanVolume(volume),
+    sourceDuration:
+        durationSeconds != null &&
+            durationSeconds.isFinite &&
+            durationSeconds > 0
+        ? durationSeconds
+        : null,
   );
 }

@@ -20,7 +20,7 @@ MediaProbe createDefaultMediaProbe() =>
 /// ffprobe-backed probe for containers the built-in parser does not
 /// understand. Falls back to [fallback] when ffprobe is missing or
 /// reports no real duration.
-class FfprobeMediaProbe implements MediaProbe {
+class FfprobeMediaProbe extends MediaProbe {
   FfprobeMediaProbe({
     required this.fallback,
     FfmpegLocator? locator,
@@ -36,28 +36,47 @@ class FfprobeMediaProbe implements MediaProbe {
   final String? _ffprobePathOverride;
 
   @override
-  Future<double?> probeDurationSeconds(MediaSource source) async {
-    final fromContainer = await fallback.probeDurationSeconds(source);
-    if (fromContainer != null) return fromContainer;
-    if (source.isDemo) return null;
-    final ffprobe = _ffprobePathOverride ?? _locator.locate('ffprobe');
-    if (ffprobe == null) return null;
-    try {
-      final handle = await _starter(ffprobe, ffprobeArgs(source.path));
-      final stdoutFuture = handle.stdoutLines.join('\n');
-      final stderrDrained = handle.stderrLines.drain<void>();
-      final exitCode = await handle.exitCode;
-      final stdout = await stdoutFuture;
-      await stderrDrained;
-      if (exitCode != 0) return null;
-      return parseFfprobeJson(stdout)?.durationSeconds;
-    } catch (_) {
-      return null;
+  Future<double?> probeDurationSeconds(MediaSource source) async =>
+      (await probeInfo(source)).durationSeconds;
+
+  /// ffprobe (when located) answers duration + audio/video presence
+  /// for every container; the container parser fills any gaps.
+  @override
+  Future<MediaInfo> probeInfo(MediaSource source) async {
+    FfprobeInfo? probed;
+    if (!source.isDemo) {
+      final ffprobe = _ffprobePathOverride ?? _locator.locate('ffprobe');
+      if (ffprobe != null) {
+        try {
+          final handle = await _starter(ffprobe, ffprobeArgs(source.path));
+          final stdoutFuture = handle.stdoutLines.join('\n');
+          final stderrDrained = handle.stderrLines.drain<void>();
+          final exitCode = await handle.exitCode;
+          final stdout = await stdoutFuture;
+          await stderrDrained;
+          if (exitCode == 0) probed = parseFfprobeJson(stdout);
+        } catch (_) {
+          probed = null;
+        }
+      }
     }
+    if (probed?.durationSeconds != null) {
+      return MediaInfo(
+        durationSeconds: probed!.durationSeconds,
+        hasAudio: probed.hasAudio,
+        hasVideo: probed.hasVideo,
+      );
+    }
+    final fromContainer = await fallback.probeInfo(source);
+    return MediaInfo(
+      durationSeconds: fromContainer.durationSeconds,
+      hasAudio: probed?.hasAudio ?? fromContainer.hasAudio,
+      hasVideo: probed?.hasVideo ?? fromContainer.hasVideo,
+    );
   }
 }
 
-class IoMediaProbe implements MediaProbe {
+class IoMediaProbe extends MediaProbe {
   const IoMediaProbe();
 
   @override
@@ -77,6 +96,71 @@ class IoMediaProbe implements MediaProbe {
       return await _probeMp4(raf, length) ?? await _probeWav(raf, length);
     } catch (_) {
       return null;
+    } finally {
+      await raf?.close();
+    }
+  }
+
+  @override
+  Future<MediaInfo> probeInfo(MediaSource source) async {
+    final bytes = source.bytes;
+    if (bytes != null && bytes.isNotEmpty) return probeInfoFromBytes(bytes);
+    final duration = await probeDurationSeconds(source);
+    if (source.isDemo) return MediaInfo(durationSeconds: duration);
+    // WAV is audio-only by definition.
+    if (source.name.toLowerCase().endsWith('.wav')) {
+      return MediaInfo(
+        durationSeconds: duration,
+        hasAudio: duration == null ? null : true,
+        hasVideo: duration == null ? null : false,
+      );
+    }
+    // MP4/MOV: read the moov box (capped) and scan hdlr handlers.
+    final handlers = await _mp4Handlers(source.path);
+    if (handlers.isEmpty) return MediaInfo(durationSeconds: duration);
+    return MediaInfo(
+      durationSeconds: duration,
+      hasAudio: handlers.contains('soun'),
+      hasVideo: handlers.contains('vide'),
+    );
+  }
+
+  Future<Set<String>> _mp4Handlers(String path) async {
+    RandomAccessFile? raf;
+    try {
+      final file = File(path);
+      if (!await file.exists()) return const {};
+      raf = await file.open();
+      final length = await raf.length();
+      var offset = 0;
+      while (offset + 8 <= length) {
+        final head = await _readAt(raf, offset, 8);
+        if (head == null) return const {};
+        var size = _u32be(head, 0);
+        final type = String.fromCharCodes(head.sublist(4, 8));
+        var header = 8;
+        if (size == 1) {
+          final ext = await _readAt(raf, offset + 8, 8);
+          if (ext == null) return const {};
+          size = (_u32be(ext, 0) << 32) | _u32be(ext, 4);
+          header = 16;
+        } else if (size == 0) {
+          size = length - offset;
+        }
+        if (size < header) return const {};
+        if (type == 'moov') {
+          // moov is metadata; cap the read so a malformed huge box
+          // cannot exhaust memory. Handlers live near its start.
+          final want = size.clamp(0, 16 * 1024 * 1024);
+          final moov = await _readAt(raf, offset, want);
+          if (moov == null) return const {};
+          return mp4HandlerTypes(moov);
+        }
+        offset += size;
+      }
+      return const {};
+    } catch (_) {
+      return const {};
     } finally {
       await raf?.close();
     }

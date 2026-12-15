@@ -21,9 +21,24 @@ fn main() -> ExitCode {
         eprintln!("mm-cut-matting: {blocker}");
         return ExitCode::from(3);
     }
-    // ort feature build: session creation + per-frame inference lands
-    // here (pre/post-processing already in the library). Until that
-    // is verified end-to-end this stays an honest refusal.
-    eprintln!("mm-cut-matting: inference wiring not verified yet");
-    ExitCode::from(3)
+    #[cfg(feature = "ort")]
+    {
+        match mm_cut_onnx_runner::matting::run_matting(&parsed) {
+            Ok(n) => {
+                println!(
+                    "mm-cut-matting: wrote {n} matte(s) to {}",
+                    parsed.output_dir
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("mm-cut-matting: {e}");
+                ExitCode::from(1)
+            }
+        }
+    }
+    #[cfg(not(feature = "ort"))]
+    {
+        unreachable!("blocker above covers non-ort builds")
+    }
 }

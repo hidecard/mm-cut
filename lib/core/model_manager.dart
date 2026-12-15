@@ -453,3 +453,35 @@ class UnavailableModelDownloader implements ModelDownloader {
     );
   }
 }
+
+/// Friendly Burmese+English message for a failed model install.
+/// Raw exceptions (e.g. `SocketException: Failed host lookup`) mean
+/// nothing to most users; the detail is kept small at the end.
+String friendlyModelInstallError(Object error) {
+  final text = error.toString();
+  final lower = text.toLowerCase();
+  final network =
+      lower.contains('socketexception') ||
+      lower.contains('failed host lookup') ||
+      lower.contains('connection') ||
+      lower.contains('network') ||
+      lower.contains('timed out') ||
+      lower.contains('timeout') ||
+      lower.contains('handshake') ||
+      lower.contains('certificate');
+  if (network) {
+    return 'Download failed — no connection. အင်တာနက် စစ်ပါ '
+        '(Wi-Fi/mobile data, VPN off/on) then tap Install again. '
+        'Model က တစ်ခါ download ပြီးရင် offline သုံးလို့ရပါတယ်။ '
+        'Detail: $text';
+  }
+  if (lower.contains('http 4') || lower.contains('http 5')) {
+    return 'Download failed — server error. ခဏနေမှ ပြန်စမ်းပါ။ '
+        'Detail: $text';
+  }
+  if (lower.contains('checksum') || lower.contains('sha-256')) {
+    return 'Download corrupted — file check failed. ပြန် download '
+        'လုပ်ပါ။ Detail: $text';
+  }
+  return 'Install failed. ပြန်စမ်းကြည့်ပါ။ Detail: $text';
+}

@@ -324,3 +324,100 @@ List<String> adaptArgsForEncoders(List<String> args, Set<String> encoders) {
       : 'mpeg4';
   return [for (final a in args) a == 'libx264' ? replacement : a];
 }
+
+/// Parse `ffmpeg -filters` output into filter names.
+Set<String> parseFfmpegFilters(String output) {
+  final names = <String>{};
+  for (final line in output.split('\n')) {
+    final m = RegExp(r'^\s*[TS.]{2}\s+(\S+)\s+\S+->').firstMatch(line);
+    if (m != null) names.add(m.group(1)!);
+  }
+  return names;
+}
+
+/// Split a filtergraph on [sep] outside single quotes, honoring
+/// backslash escapes (drawtext text escapes `,`/`;`/`'`).
+List<String> _splitGraph(String graph, String sep) {
+  final parts = <String>[];
+  final buf = StringBuffer();
+  var quoted = false;
+  for (var i = 0; i < graph.length; i++) {
+    final ch = graph[i];
+    if (ch == r'\' && i + 1 < graph.length) {
+      buf.write(ch);
+      buf.write(graph[++i]);
+      continue;
+    }
+    if (ch == "'") quoted = !quoted;
+    if (ch == sep && !quoted) {
+      parts.add(buf.toString());
+      buf.clear();
+    } else {
+      buf.write(ch);
+    }
+  }
+  parts.add(buf.toString());
+  return parts;
+}
+
+/// Adapt export args to the filters the located FFmpeg actually has.
+///
+/// The bundled Android FFmpeg is a plain LGPL build: no libfreetype
+/// (so no `drawtext` text/sticker overlays) and no libass (so no
+/// `subtitles` caption burn-in). Rather than failing the whole
+/// export, those filter steps are dropped and reported in
+/// `dropped` so the UI can warn honestly. Everything else
+/// (scale/crop/pad/xfade/amix/afftdn/zoompan/geq/…) is native.
+({List<String> args, Set<String> dropped}) adaptArgsForFilters(
+  List<String> args,
+  Set<String> filters,
+) {
+  const optional = ['drawtext', 'subtitles'];
+  final missing = optional.where((f) => !filters.contains(f)).toSet();
+  if (missing.isEmpty) return (args: List.of(args), dropped: const {});
+  final dropped = <String>{};
+
+  String adaptGraph(String graph) {
+    final chains = <String>[];
+    for (final chain in _splitGraph(graph, ';')) {
+      final segments = _splitGraph(chain, ',');
+      final kept = <String>[];
+      for (final seg in segments) {
+        // Strip leading [labels] to find the filter name.
+        final body = seg.replaceFirst(RegExp(r'^(\[[^\]]*\])+'), '');
+        final name = body.split(RegExp(r'[=:]')).first.trim();
+        if (missing.contains(name)) {
+          dropped.add(name);
+          // Keep input labels, drop the filter itself.
+          final labels = RegExp(r'^(\[[^\]]*\])+').firstMatch(seg)?.group(0);
+          final tail = RegExp(r'(\[[^\]]*\])+$').firstMatch(seg)?.group(0);
+          if (labels != null || tail != null) {
+            kept.add('${labels ?? ''}null${tail ?? ''}');
+          }
+        } else {
+          kept.add(seg);
+        }
+      }
+      var joined = kept.join(',');
+      // Chain that was only a dropped filter: [in]null[out] or
+      // labels-only -> insert null between label groups.
+      joined = joined.replaceAllMapped(
+        RegExp(r'(\])(\[)'),
+        (m) => '${m.group(1)}null${m.group(2)}',
+      );
+      if (joined.trim().isEmpty) joined = 'null';
+      chains.add(joined);
+    }
+    return chains.join(';');
+  }
+
+  final out = <String>[];
+  for (var i = 0; i < args.length; i++) {
+    out.add(args[i]);
+    if ((args[i] == '-filter_complex' || args[i] == '-vf') &&
+        i + 1 < args.length) {
+      out.add(adaptGraph(args[++i]));
+    }
+  }
+  return (args: out, dropped: dropped);
+}

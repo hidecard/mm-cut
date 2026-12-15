@@ -610,7 +610,9 @@ jobs:
           cmake -S whisper-src -B whisper-build \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=$ANDROID_ABI -DANDROID_PLATFORM=$ANDROID_PLATFORM \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_STATIC=ON \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ \
             -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
           cmake --build whisper-build --target whisper-cli -j 4
       - name: Cross-build ONNX runners (ort, aarch64-linux-android)
@@ -654,6 +656,14 @@ jobs:
           make -j4
           make install
           ls -la ../ffmpeg-out/bin
+      - name: Verify sidecar NEEDED libs are system-only
+        run: |
+          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for f in whisper-build/bin/whisper-cli ffmpeg-out/bin/ffmpeg ffmpeg-out/bin/ffprobe tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
+            echo "== $f"; "$READELF" -d "$f" | grep NEEDED || true
+            bad=$("$READELF" -d "$f" | grep -o '\[.*\]' | tr -d '[]' | grep -vE '^(libc|libm|libdl|liblog|libstdc\+\+|libandroid|libz)\.so$' || true)
+            if [ -n "$bad" ]; then echo "Non-system NEEDED in $f: $bad"; exit 1; fi
+          done
       - name: Package as jniLibs lib*.so
         run: |
           mkdir -p jni-out

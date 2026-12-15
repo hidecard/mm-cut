@@ -67,8 +67,12 @@ possible); AI panels never fake a result.
       mm-cut-matting/mm-cut-tts, pure processing math tested,
       inference behind opt-in `ort` feature; decision vs sherpa-onnx
       in docs/sidecars.md)
-- [ ] Verify `ort` inference end-to-end + bundle ONNX sidecar per
-      platform + in-app removal
+- [x] Real u2netp inference wired in mm-cut-matting (`ort` feature:
+      PNG frames -> 320x320 reference preprocessing -> fused mask ->
+      grayscale matte PNGs) + CI `build-onnx-runner` job attaching
+      `mm-cut-onnx-<os>-<tag>.zip` on release tags
+- [ ] Smoke-verify matting end-to-end (mask stats + FFmpeg composite)
+      and first CI ort build; then in-app removal on a real device
 - [ ] MediaPipe selfie segmentation for live preview
 - [ ] ONNX matting (e.g. MODNet) for quality export
 - [ ] Replace with color / image / blur; edge feathering

@@ -47,6 +47,17 @@ the core; those artifacts are attached to the GitHub Release, so releases
 get real platform binaries even when a local machine cannot build them
 all. Native cargokit linking is verified by these CI builds.
 
+Release assets per tag (all covered by `SHA256SUMS`):
+
+| Platform | Assets |
+| --- | --- |
+| Android | `mm-cut-android-<tag>.apk` |
+| Windows | `mm-cut-windows-<tag>-setup.exe` (Inno Setup installer), `mm-cut-windows-<tag>.zip` (portable: `mm_cut.exe` + DLLs + `data/` — the exe alone will not run) |
+| macOS | `mm-cut-macos-<tag>.dmg` (app + Applications symlink, unsigned), `mm-cut-macos-<tag>.zip` |
+| Linux | `mm-cut-linux-<tag>.deb` (bundle in `/usr/lib/mm-cut`, `mm-cut` wrapper in `/usr/bin`, desktop entry; Depends: libgtk-3-0, libglib2.0-0, liblzma5), `mm-cut-linux-<tag>.tar.gz` |
+| Web | `mm-cut-web-<tag>.zip` |
+| Sidecars | `mm-cut-sidecars-<os>-<tag>.zip`, `mm-cut-onnx-<os>-<tag>.zip` |
+
 ## Known constraints
 
 - **One machine cannot build everything.** iOS/macOS need a Mac; Windows

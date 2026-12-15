@@ -21,7 +21,7 @@ panel names the exact environment variable to set. Nothing is faked.
 | FFmpeg | `ffmpeg` | `MM_CUT_FFMPEG` | user-installed; bundling waits on LGPL/GPL choice (building.md) |
 | ffprobe | `ffprobe` | `MM_CUT_FFPROBE` | same as FFmpeg |
 | Whisper (auto captions) | `whisper-cli` | `MM_CUT_WHISPER_CLI` | CI builds pinned whisper.cpp **v1.9.6** (MIT) for Windows/Linux/macOS on release tags, attached as `mm-cut-sidecars-<os>-<tag>.zip` containing `sidecars/whisper-cli` + license |
-| Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | runner crate skeleton in `tools/mm-cut-onnx-runner/`; inference behind `ort` feature, not yet verified end-to-end |
+| Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | real u2netp inference wired in `tools/mm-cut-onnx-runner/` behind the `ort` feature (PNG frames in, grayscale matte PNGs out); CI `build-onnx-runner` builds it on release tags — first CI run + local smoke still have to prove it |
 | TTS (Burmese voice) | `mm-cut-tts` | `MM_CUT_TTS_RUNNER` | same crate; same status |
 
 ## ONNX runner decision: tiny Rust runner (`ort`) over sherpa-onnx prebuilt
@@ -62,5 +62,9 @@ panels keep showing the honest reason until then.
   enabling Auto Caption Generate with the pinned model (the locator
   + runner path is already smoke-tested locally with a real
   whisper-cli and the pinned ggml-base model).
-- `ort`-feature inference for matting + TTS, then bundling those
-  binaries the same way.
+- First `build-onnx-runner` CI run (ort binary download + link on
+  Windows/Linux/macOS) and a real matting smoke (mask stats +
+  FFmpeg composite) — inference code is wired but not yet
+  smoke-verified in the dev VM.
+- `ort` TTS inference for the Nara voice, then bundling that
+  binary the same way.

@@ -94,7 +94,7 @@ void main() {
         '/tmp/out.wav',
         '-l',
         'my',
-        '-oj',
+        '-ojf',
         '-of',
         '/tmp/transcript',
         '-np',

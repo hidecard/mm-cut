@@ -11,6 +11,7 @@ import 'package:mm_cut/core/models.dart';
 import 'package:mm_cut/core/sha256.dart';
 import 'package:mm_cut/core/sidecar.dart';
 import 'package:mm_cut/core/sidecar_io.dart';
+import 'package:mm_cut/core/ffmpeg_tools.dart';
 
 SidecarLocator _locator(Set<String> existing, {Map<String, String>? env}) =>
     SidecarLocator(
@@ -62,6 +63,7 @@ Clip _realClip() => Clip(
 );
 
 void main() {
+  _androidAndEncoderTests();
   group('sidecarCandidatePaths', () {
     test('unified order: user, env, sidecar dir, bundled, PATH', () {
       final paths = sidecarCandidatePaths(
@@ -285,4 +287,47 @@ void _realWhisperSmoke() {
         ? 'set MM_CUT_WHISPER_CLI + MM_CUT_TEST_WHISPER_MODEL + MM_CUT_TEST_WAV'
         : false,
   );
+}
+
+void _androidAndEncoderTests() {
+  group('Android jniLibs sidecars + LGPL encoder switch', () {
+    test('nativeLibraryDir candidate uses lib*.so name', () {
+      final c = sidecarCandidatePaths(
+        tool: SidecarTool.whisperCli,
+        isWindows: false,
+        nativeLibraryDir: '/data/app/x/lib/arm64',
+      );
+      expect(c, contains('/data/app/x/lib/arm64/libwhisper_cli.so'));
+      expect(SidecarTool.mattingRunner.androidLibName, 'libmm_cut_matting.so');
+      expect(SidecarTool.ffmpeg.androidLibName, 'libffmpeg.so');
+    });
+    test('locator finds Android sidecar in nativeLibraryDir', () {
+      final loc = SidecarLocator(
+        environment: const {},
+        executableDir: '/none',
+        isWindows: false,
+        nativeLibraryDir: '/lib/arm64',
+        fileExists: (p) => p == '/lib/arm64/libmm_cut_tts.so',
+      );
+      expect(loc.locate(SidecarTool.ttsRunner), '/lib/arm64/libmm_cut_tts.so');
+    });
+    test('encoder parse + adapt: lgpl build falls back', () {
+      const out =
+          'Encoders:\n V..... libopenh264  x\n V..... mpeg4  y\n A..... aac  z\n';
+      final enc = parseFfmpegEncoders(out);
+      expect(enc, containsAll(['libopenh264', 'mpeg4', 'aac']));
+      expect(adaptArgsForEncoders(['-c:v', 'libx264'], enc), [
+        '-c:v',
+        'libopenh264',
+      ]);
+      expect(adaptArgsForEncoders(['-c:v', 'libx264'], {'mpeg4'}), [
+        '-c:v',
+        'mpeg4',
+      ]);
+      expect(adaptArgsForEncoders(['-c:v', 'libx264'], {'libx264'}), [
+        '-c:v',
+        'libx264',
+      ]);
+    });
+  });
 }

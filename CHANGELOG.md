@@ -4,7 +4,40 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.6 in preparation
+## [Unreleased] — 0.1.7 in preparation
+
+### Added
+
+- Unified sidecar locator (`lib/core/sidecar.dart` + Rust mirror):
+  FFmpeg, ffprobe, whisper-cli, mm-cut-matting and mm-cut-tts are all
+  found the same way — user path, per-tool env override
+  (`MM_CUT_FFMPEG`, `MM_CUT_WHISPER_CLI`, `MM_CUT_MATTING_RUNNER`,
+  `MM_CUT_TTS_RUNNER`, …), `MM_CUT_SIDECAR_DIR`, bundled `sidecars/`
+  folder next to the executable (legacy `ffmpeg/` still checked),
+  then PATH. Caption/remove/voice panels now wire the real
+  process-backed runner automatically when its sidecar is located,
+  and name the exact env var when it is not. Verified with a real
+  whisper-cli + pinned ggml-base transcription through the locator.
+- CI `build-sidecars` job: builds whisper.cpp **v1.9.6** (MIT,
+  pinned tag, static CPU build) on Windows/Linux/macOS release tags
+  and attaches `mm-cut-sidecars-<os>-<tag>.zip` (`sidecars/whisper-cli`
+  + license) to the release. First tag run still has to prove it;
+  Android sidecars need the jniLibs route and are documented as
+  deferred in docs/sidecars.md.
+- ONNX runner crate skeleton (`tools/mm-cut-onnx-runner/`):
+  `mm-cut-matting` / `mm-cut-tts` binaries with the exact argument
+  shapes the Dart core builds, pure-std u2netp resize/normalize/mask
+  math and WAV writing (unit-tested), inference behind an opt-in
+  `ort` feature (pinned `=2.0.0-rc.15`, still pre-release) — builds
+  without it refuse honestly instead of faking AI output. Decision
+  vs sherpa-onnx prebuilt documented in docs/sidecars.md.
+- Timeline thumbnails + waveform UI: clip cards show a real FFmpeg
+  frame and the selected clip shows its waveform when FFmpeg is
+  located (cached per clip/trim); demo clips / missing FFmpeg show
+  an honest placeholder.
+- Version aligned at 0.1.7 (app + Rust crate + ONNX runner crate).
+
+## [0.1.6] — in preparation (previous unreleased)
 
 ### Added
 

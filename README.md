@@ -8,15 +8,19 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.1.5 in preparation (v0.1.1 released) — editor + Rust core +
+> **Status: v0.1.7 in preparation — editor + Rust core +
 > native bridge + real media import + FFmpeg export.** The timeline editor,
 > caption editing, cargokit native linking of the Rust core
 > (Android/iOS/Linux/macOS/Windows), MP4/MOV/WAV import with real
 > duration probing and real FFmpeg export execution are in place; native
 > platform builds are verified by CI on release tags. The Whisper base
-> model is pinned and installable (verified download + SHA-256); the
-> whisper runner sidecar is not bundled yet, so auto captions stay
-> honestly gated — the app never fakes an AI result.
+> model is pinned and installable (verified download + SHA-256), and
+> the unified sidecar locator enables each AI panel automatically
+> when its runner binary is present (CI builds the pinned
+> whisper.cpp sidecar for desktop on release tags; ONNX matting/TTS
+> runner is a tested skeleton awaiting inference verification) —
+> the app never fakes an AI result. See
+> [docs/sidecars.md](docs/sidecars.md).
 > See [CHANGELOG.md](CHANGELOG.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## မြန်မာအကျဉ်းချုပ် (Burmese summary)

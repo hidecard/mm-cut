@@ -4,7 +4,118 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.12 in preparation
+## [Unreleased] — 0.1.18 in preparation
+
+### Added
+
+- Preview rendering: the preview frame now reflects the clip under
+  the playhead — photo clips show the real image file, video clips
+  their real FFmpeg thumbnail frame (honest placeholder otherwise),
+  rotate/flip, filter presets via a colour matrix approximating the
+  export `eq`/`colorbalance`/`hue` chain, fade in/out opacity,
+  per-clip text overlay, and the caption cue at the playhead.
+  Speed/volume/reverse cannot be seen/heard in a still preview, so
+  they show as badges. Honest limit: preview approximates export
+  (no decoded video playback yet); export is the reference render.
+- Rust mirror for photo clips, background music, rotate/flip and
+  reverse (timeline + export plan parity with Dart) with FRB
+  bindings regenerated; the bridge no longer routes those features
+  to the Dart fallback.
+- Version aligned at 0.1.18 (app + Rust crate + ONNX runner crate).
+
+## [0.1.17]
+
+### Added
+
+- Photo import: still image clips (jpg/png/webp/gif) looped in
+  export (`-loop 1`) for an editable display duration (0.5-60s,
+  default 3s — a user choice, not a probed value), with generated
+  silence in their audio slot; split halves the duration.
+- Background music: import an audio file, mixed under clip audio in
+  export (`amix normalize=0`, looped to cover the timeline, trimmed
+  to its length) with a 0-200% volume slider and remove button.
+- Rotate (0/90/180/270, transpose) and flip H/V per clip in export,
+  applied before fit/crop so the frame math stays correct.
+- Reverse clip: trim window plays backwards in export
+  (`reverse`/`areverse`). Honest limit: FFmpeg buffers the whole
+  window in memory, so long clips are heavy (UI says so).
+- Photo/music/orient/reverse persist in `.mmcut.json` projects and
+  undo/redo. These features route through the Dart core until the
+  Rust mirror + FRB regen lands (bridge falls back instead of
+  dropping them). Verified by unit tests + a real FFmpeg smoke
+  (photo + rotated/flipped/reversed video + music, 3.0s output).
+- Transitions (xfade) deliberately deferred: the export graph is
+  concat-based; xfade needs a pairwise chain that shrinks total
+  duration and desyncs captions/music trim — needs its own design
+  pass, not bolted on.
+- Version aligned at 0.1.17 (app + Rust crate + ONNX runner crate).
+
+## [0.1.16]
+
+### Added
+
+- Silent-clip export: import probing now reports audio presence
+  (ffprobe streams, MP4/MOV `hdlr` handler scan, WAV = audio; unknown
+  stays unknown and assumes audio). Clips without audio contribute
+  generated silence (`anullsrc`, trimmed to timeline duration incl.
+  trim/speed) in the export graph, so silent + audio multi-clip
+  concat works. Dart + Rust core + FRB bindings regenerated.
+- Caption burn-in: Export panel toggle burns cues into the video
+  (`subtitles` filter from a temp SRT written at export, after
+  concat, styled white-on-outline). Honest limits: system font
+  (Burmese glyphs depend on installed fonts), native only (web
+  cannot write the SRT or run FFmpeg), no cues = export blocked
+  with a clear message while the toggle is on.
+- Project save/load (`.mmcut.json` via file picker): timeline clips
+  (trims/effects/audio presence), caption cues, aspect/export
+  settings. Media is referenced by path only, never embedded;
+  foreign/corrupt files are rejected with a readable reason.
+- Undo/redo (AppBar buttons + Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y):
+  50-step project snapshots covering timeline/caption/settings
+  edits (sliders record on release, text overlay on submit).
+  Verified by unit + widget tests and a real FFmpeg smoke
+  (silent + audio concat with burned captions, output has audio
+  and full duration).
+- Version aligned at 0.1.16 (app + Rust crate + ONNX runner crate).
+
+## [0.1.15]
+
+### Added
+
+- Clip effects (export-affecting, Dart + Rust core + FRB bindings
+  regenerated): per-clip speed 0.25x-4x (timeline duration and split
+  mapping follow speed; export `setpts` + chained `atempo`), volume
+  0-200% incl. mute (`volume`), filter presets None/Vivid/Warm/Cool/
+  Mono (FFmpeg `eq`/`colorbalance`/`hue`), fade in/out video+audio
+  (`fade`/`afade`), per-clip text overlay burned into export
+  (`drawtext`, escaped), and export frame fill Fit (pad) vs Fill
+  (crop). Edit panel sliders/chips/text field + Export panel fill
+  picker. Verified by unit tests both sides and a real FFmpeg graph
+  smoke (all effects combined, output duration follows speed).
+  Honest limits: preview does not render effects yet (export does);
+  text overlay uses FFmpeg's default font (Burmese glyph coverage
+  depends on system fonts).
+- Version aligned at 0.1.15 (app + Rust crate + ONNX runner crate).
+
+## [0.1.14]
+
+### Added
+
+- Sidecars bundled into desktop packages: CI platform jobs now wait
+  for the whisper/ONNX sidecar jobs and stage `whisper-cli`,
+  `mm-cut-matting` and `mm-cut-tts` (plus ONNX Runtime shared libs)
+  into `sidecars/` inside the Windows zip + setup.exe, Linux tar.gz
+  + .deb, and macOS zip + DMG (`Contents/MacOS/sidecars/`), exactly
+  where the in-app locator looks — no separate sidecar download
+  needed. Separate `mm-cut-sidecars-<os>-<tag>.zip` /
+  `mm-cut-onnx-<os>-<tag>.zip` assets are still attached. If a
+  sidecar job fails, the desktop package still ships (with a CI
+  warning) instead of being skipped. `build-onnx-runner` now also
+  builds/packages `mm-cut-tts`. Android bundling still pending the
+  jniLibs route (see docs/sidecars.md) — panels stay honest there.
+- Version aligned at 0.1.14 (app + Rust crate + ONNX runner crate).
+
+## [0.1.13]
 
 ### Added
 
@@ -12,10 +123,19 @@ follow [Semantic Versioning](https://semver.org/).
   reads the `.nara` package (encoder/decoder ONNX + voice.json),
   phoneme-vocab tokenization, length-bucketed style selection,
   encoder → duration expansion → decoder → real 24 kHz WAV.
-  Honest blocker: raw Burmese script needs Nara's G2P frontend
-  (pronunciation rules + lexicon), which is not inside the package
-  and not ported yet — the runner refuses it with that exact reason
-  instead of guessing. Synthesis smoke not yet run.
+  Raw Burmese text now synthesizes: Nara's frontend is ported to
+  pure-std Rust (`tools/mm-cut-onnx-runner/src/g2p.rs` + generated
+  `g2p_data.rs`): normalization, syllable G2P, 85-entry exceptions
+  lexicon, 1,219 mined voicing/schwa rules, Burmese number
+  verbalization, name pronunciations, char mapping, and upstream
+  speech splitting (≤200-char pieces, 0.2 s gaps, 508-token limit).
+  Verified against upstream Python outputs on sample sentences.
+  English words use a small built-in lexicon + letter spelling
+  (upstream delegates to Misaki/eSpeak, unavailable in a
+  self-contained sidecar); name phonemes are emitted directly.
+  Nara Mini v1 frontend is Apache-2.0 (Nara contributors; Kokoro /
+  VoxCPM2 attribution preserved in source headers + docs).
+  Synthesis smoke still pending the ort sidecar build.
 
 - In-app background-removal execution end-to-end (`ai_jobs.dart`):
   FFmpeg frame extraction → `mm-cut-matting` ONNX sidecar with the
@@ -34,7 +154,7 @@ follow [Semantic Versioning](https://semver.org/).
   runners (extract/matte/composite order, failure surfacing, empty
   output refusal); a real matting smoke still depends on the ort
   sidecar build proving out in CI / locally.
-- Version aligned at 0.1.12 (app + Rust crate + ONNX runner crate).
+- Version aligned at 0.1.13 (app + Rust crate + ONNX runner crate).
 
 ## [0.1.10]
 

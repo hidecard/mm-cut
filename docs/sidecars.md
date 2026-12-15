@@ -18,7 +18,7 @@ panel names the exact environment variable to set. Nothing is faked.
 
 | Tool | Binary | Env override | Status |
 |---|---|---|---|
-| FFmpeg | `ffmpeg` | `MM_CUT_FFMPEG` | user-installed; bundling waits on LGPL/GPL choice (building.md) |
+| FFmpeg | `ffmpeg` | `MM_CUT_FFMPEG` | BtbN LGPL static bundled on Windows/Linux (no libx264; encoder adapts); user-installed on macOS/Android (building.md) |
 | ffprobe | `ffprobe` | `MM_CUT_FFPROBE` | same as FFmpeg |
 | Whisper (auto captions) | `whisper-cli` | `MM_CUT_WHISPER_CLI` | CI builds pinned whisper.cpp **v1.9.6** (MIT) for Windows/Linux/macOS on release tags and **bundles it into the desktop packages** (`sidecars/` in zip/setup.exe/tar.gz/.deb, `Contents/MacOS/sidecars/` in the macOS app); also attached separately as `mm-cut-sidecars-<os>-<tag>.zip` |
 | Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | real u2netp inference wired in `tools/mm-cut-onnx-runner/` behind the `ort` feature (PNG frames in, grayscale matte PNGs out); CI `build-onnx-runner` builds it on release tags and bundles it into the desktop packages the same way — first bundled tag run + local smoke still have to prove it |
@@ -74,3 +74,15 @@ workflow yet; Android panels keep showing the honest reason.
   smoke-verified in the dev VM.
 - `ort` TTS inference for the Nara voice, then bundling that
   binary the same way.
+
+## Android (arm64-v8a)
+
+Sidecars ship as jniLibs `lib*.so` (`libwhisper_cli.so`,
+`libmm_cut_matting.so`, `libmm_cut_tts.so`; FFmpeg names reserved:
+`libffmpeg.so`/`libffprobe.so`). `extractNativeLibs=true` extracts
+them to `nativeLibraryDir`; `MainActivity` exposes it over the
+`mm_cut/native` channel and the locator checks it after env
+overrides. CI job `build-android-sidecars` cross-builds them
+(best-effort: APK ships without them on failure). First tag run +
+real-device exec verification still owed — do not claim Android AI
+works until both pass.

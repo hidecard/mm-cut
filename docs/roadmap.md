@@ -96,36 +96,54 @@ possible); AI panels never fake a result.
       per-clip burned-in text overlay, frame fill pad/crop — all
       export-affecting and FFmpeg-smoke-verified (v0.1.15); preview
       renders them approximately (v0.1.18)
-- [x] Caption burn-in (subtitles filter, v0.1.16); caption styles pending
+- [x] Caption burn-in (subtitles filter, v0.1.16); caption style
+      presets size/colour/position, preview + force_style (v0.1.20)
 - [x] Preview rendering (v0.1.18): photo image / video thumbnail
       frame, rotate/flip, filter colour matrix, fade opacity, text
       overlay, caption at playhead; speed/volume/reverse as badges.
-      Approximation — export is the reference render; no decoded
-      video playback yet
-- [ ] Silence auto-cut, noise reduction (on-device)
+      Approximation — export is the reference render
+- [x] Decoded playback preview (v0.1.22): platform decoder
+      (video_player, Android/iOS/macOS) synced to playhead/clip,
+      clip speed/volume applied; Windows/Linux/web and
+      demo/photo/freeze/reverse fall back to thumbnail preview
+      with the reason shown
+- [x] Silence auto-cut (silencedetect suggestion + apply split,
+      threshold-honest) and noise reduction (afftdn toggle) (v0.1.20)
 - [x] Photo clips (looped still, editable duration), background
       music import + volume mix, rotate/flip, reverse clip (v0.1.17,
       export-verified; Rust mirror + FRB regen v0.1.18)
-- [ ] Transitions (xfade — deferred: concat graph, xfade shrinks
-      duration/desyncs captions+music; needs design pass), text
-      templates, stickers, keyframes (basic), freeze frame
+- [x] Transitions (v0.1.19): Fade/Dissolve/Slide pairwise
+      xfade+acrossfade, overlap-adjusted total/captions/music;
+      stickers (emoji/text drawtext + position), text templates
+      (basic presets), freeze frame — export-verified, Rust
+      mirror + FRB regen
+- [x] Keyframes (basic): zoom in/out animation preset per clip
+      (export zoompan, preview scale) (v0.1.20); free keyframes pending
 - [x] Project save/load JSON + undo/redo (v0.1.16); silent-clip
       silence insertion in export (v0.1.16)
-- [ ] Multi-track audio, music library (royalty-free, bundled/offline)
+- [x] Multi-track audio (v0.1.23): multiple music/voice tracks,
+      start offset + volume + loop, amix/adelay export
+- [x] Karaoke captions (v0.1.23): whisper -ojf word timing,
+      ASS \\k burn-in
+- [ ] Music library (royalty-free, bundled/offline)
 
-### Feature matrix vs CapCut basics (honest, v0.1.18)
+### Feature matrix vs CapCut basics (honest, v0.1.20)
 
 | Feature | Status |
 |---|---|
 | Trim/split/delete/reorder | ✅ |
-| Speed, volume/mute | ✅ export (preview badges) |
+| Speed, volume/mute | ✅ export + decoded preview (vol ≤100%) |
 | Filters, fade in/out, text overlay, pad/crop | ✅ export + preview approx |
 | Captions edit + SRT + burn-in | ✅ |
 | Auto caption / AI bg remove / AI voice | ✅ wired, model/sidecar dependent |
 | Photo clips, background music, rotate/flip, reverse | ✅ export + preview |
-| Transitions, stickers, keyframes | ❌ |
+| Transitions, stickers, text templates, freeze frame | ✅ export + preview sticker |
+| Keyframes | ⚠️ zoom in/out preset only (v0.1.20) |
+| Silence auto-cut, noise reduction, caption styles | ✅ (v0.1.20) |
 | Undo/redo, project save/load | ✅ |
-| Multi-track, bundled music library | ❌ (own music import ✅) |
+| Multi-track audio | ✅ music/voice, offset+volume (v0.1.23) |
+| Karaoke captions | ✅ word timing ASS burn-in (v0.1.23) |
+| Bundled music library | ❌ |
 
 ## Stage 7 — Platform releases
 

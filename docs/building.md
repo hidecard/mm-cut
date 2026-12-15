@@ -68,8 +68,8 @@ Release assets per tag (all covered by `SHA256SUMS`):
   (stage 2+); see [ai-models.md](ai-models.md).
 - **FFmpeg export execution** runs the core-generated plan as a real
   process on native platforms with progress + cancellation
-  (`lib/core/ffmpeg_export_executor_io.dart`). Mm Cut does **not**
-  bundle an FFmpeg binary yet — see the licensing note below. The
+  (`lib/core/ffmpeg_export_executor_io.dart`). Windows/Linux packages bundle an LGPL FFmpeg (below);
+  macOS/Android do not yet. The
   locator searches, in order: user-configured path, `MM_CUT_FFMPEG` /
   `MM_CUT_FFPROBE` environment variables, `MM_CUT_SIDECAR_DIR`, a
   bundled sidecar next to the executable (`sidecars/ffmpeg`, legacy
@@ -79,15 +79,34 @@ Release assets per tag (all covered by `SHA256SUMS`):
   packaging. Without FFmpeg
   the Export panel says so plainly and nothing is exported. Web cannot
   run local processes, so web export is honestly unavailable.
-- **FFmpeg licensing (read before bundling):** FFmpeg itself is
-  LGPL-2.1+, but common builds enable GPL components (e.g. libx264,
-  which the export plan uses) making the combined binary GPL. Shipping
-  a bundled binary therefore needs a deliberate choice: an LGPL build
-  without libx264 (switch encoder to a native/LGPL one and accept the
-  quality/size trade-off), or a GPL build with full GPL compliance
-  (license text, source offer, no linking restrictions beyond GPL).
-  Until that choice is made and license-checked per platform, Mm Cut
-  uses the user's installed FFmpeg and bundles nothing.
+- **FFmpeg licensing / bundling decision (v0.1.21):** FFmpeg is
+  LGPL-2.1+; builds with GPL components (libx264/libx265) make the
+  combined binary GPL. Decision: bundle the **BtbN LGPL static**
+  build (`ffmpeg-master-latest-{win64,linux64}-lgpl`, from
+  BtbN/FFmpeg-Builds `latest` release) into Windows/Linux packages
+  under `sidecars/` with its `LICENSE.txt` as
+  `ffmpeg-LICENSE.txt`. LGPL obligations: ship the license, do not
+  restrict replacing the binary (it is a separate file the user can
+  swap — the locator also honours `MM_CUT_FFMPEG` first), and offer
+  corresponding source: FFmpeg source at ffmpeg.org plus BtbN build
+  scripts at github.com/BtbN/FFmpeg-Builds. The LGPL build has **no
+  libx264**: export probes `ffmpeg -encoders` and switches to
+  libopenh264 when present, else native `mpeg4` (same bitrate,
+  lower quality/bit — the documented trade-off). A user-installed
+  GPL FFmpeg with libx264 is still preferred automatically via
+  PATH/env order. **macOS:** no BtbN build; evermeet.cx builds are
+  GPL — not bundled, user-installed FFmpeg only until an LGPL macOS
+  build is chosen/built. **Android:** no LGPL static FFmpeg chosen
+  (FFmpegKit discontinued 2025-01-06); export on Android waits on
+  that choice — whisper/ONNX sidecars bundle via jniLibs (below).
+  Floating `latest` is a deliberate trade-off (daily autobuilds,
+  old releases pruned); pin + checksum before a store release.
+- **Android sidecars:** whisper-cli + ONNX runners cross-build in CI
+  (NDK / aarch64-linux-android) as jniLibs `lib*.so`
+  (`libwhisper_cli.so`, `libmm_cut_matting.so`, `libmm_cut_tts.so`),
+  extracted via `extractNativeLibs=true` to `nativeLibraryDir` and
+  exec'd from there — the Android 10+ W^X-compliant location.
+  arm64-v8a only; real-device verification still owed.
 - **Media import** probes MP4/MOV/WAV durations from container metadata,
   and MKV/WebM/MP3/etc. via ffprobe when it is installed. Unknown
   durations block the import — they are never guessed.

@@ -66,7 +66,7 @@ void main() {
   });
 
   group('LocalModelManager', () {
-    test('whisper base + u2netp pinned; the rest stay honestly unpinned', () {
+    test('whisper base + u2netp + Nara Shoon pinned; rest unpinned', () {
       final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
       expect(base.installable, isTrue);
       expect(base.unavailableReason, isNull);
@@ -88,8 +88,14 @@ void main() {
         '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
       );
       expect(u2netp.cachePath, 'models/u2netp/u2netp.onnx');
+      final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
+      expect(shoon.installable, isTrue);
+      expect(shoon.sizeBytes, 173121142);
       final rest = modelCatalog.where(
-        (m) => m.id != 'whisper-base' && m.id != 'u2netp',
+        (m) =>
+            m.id != 'whisper-base' &&
+            m.id != 'u2netp' &&
+            m.id != 'nara-mini-shoon',
       );
       expect(rest.every((m) => !m.installable), isTrue);
       expect(rest.every((m) => m.unavailableReason != null), isTrue);

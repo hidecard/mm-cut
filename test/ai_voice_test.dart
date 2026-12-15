@@ -1,0 +1,197 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mm_cut/core/ai_voice.dart';
+import 'package:mm_cut/core/export_executor.dart';
+import 'package:mm_cut/core/model_manager.dart';
+import 'package:mm_cut/core/models.dart';
+
+class _FakeHandle implements ProcessHandle {
+  _FakeHandle({this.exit = 0, this.stderr = const []});
+  final int exit;
+  final List<String> stderr;
+  @override
+  Stream<String> get stdoutLines => const Stream.empty();
+  @override
+  Stream<String> get stderrLines => Stream.fromIterable(stderr);
+  @override
+  Future<int> get exitCode async => exit;
+  @override
+  bool kill() => true;
+}
+
+class _FakeModels implements ModelManager {
+  _FakeModels(this.installed);
+  final bool installed;
+  @override
+  List<ModelSpec> catalogFor(AiJobKind job) => const [];
+  @override
+  ModelState stateOf(String modelId) =>
+      installed ? ModelState.installed : ModelState.notInstalled;
+  @override
+  double? progressOf(String modelId) => null;
+  @override
+  String? failureOf(String modelId) => null;
+  @override
+  Future<void> install(String modelId) async {}
+  @override
+  Future<void> remove(String modelId) async {}
+}
+
+void main() {
+  group('normalizeBurmeseText', () {
+    test('maps Burmese punctuation and collapses whitespace', () {
+      expect(
+        normalizeBurmeseText('  မင်္ဂလာပါ။\nနေကောင်းလား၊  ကျေးဇူး '),
+        'မင်္ဂလာပါ. နေကောင်းလား, ကျေးဇူး',
+      );
+      expect(normalizeBurmeseText('   '), '');
+    });
+
+    test('spells long digit runs, leaves short numbers for the model', () {
+      expect(normalizeBurmeseText('၂၀၂၆ ခုနှစ်'), '၂၀၂၆ ခုနှစ်');
+      expect(normalizeBurmeseText('09 12345'), '09 တစ် နှစ် သုံး လေး ငါး');
+      expect(normalizeBurmeseText('a1၂'), 'aတစ် နှစ်');
+    });
+
+    test('splitVoiceSentences drops empty chunks', () {
+      expect(splitVoiceSentences('တစ်ကြောင်း. နောက်တစ်ကြောင်း!'), [
+        'တစ်ကြောင်း.',
+        'နောက်တစ်ကြောင်း!',
+      ]);
+      expect(splitVoiceSentences(''), isEmpty);
+    });
+  });
+
+  group('catalog pinning', () {
+    test('Shoon is pinned Apache-2.0, other Nara voices not yet', () {
+      final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
+      expect(shoon.installable, isTrue);
+      expect(shoon.commercialUseAllowed, isTrue);
+      expect(shoon.license, 'Apache-2.0');
+      expect(shoon.sizeBytes, 173121142);
+      expect(
+        shoon.sha256,
+        'e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4',
+      );
+      for (final id in [
+        'nara-mini-thazin',
+        'nara-mini-ko-banyar',
+        'nara-mini-htet-myat',
+      ]) {
+        final spec = modelCatalog.firstWhere((m) => m.id == id);
+        expect(spec.installable, isFalse, reason: id);
+        expect(spec.commercialUseAllowed, isTrue, reason: id);
+      }
+      final mms = modelCatalog.firstWhere((m) => m.id == 'mms-tts-mya');
+      expect(mms.commercialUseAllowed, isFalse);
+      expect(mms.installable, isFalse);
+    });
+  });
+
+  group('aiVoiceBlocker', () {
+    test('exact reasons in order', () {
+      expect(
+        aiVoiceBlocker(
+          models: _FakeModels(true),
+          runner: const UnavailableTtsRunner(),
+          voice: NaraVoice.shoon,
+          text: '  ',
+        ),
+        contains('Type the'),
+      );
+      expect(
+        aiVoiceBlocker(
+          models: _FakeModels(true),
+          runner: const UnavailableTtsRunner(),
+          voice: NaraVoice.thazin,
+          text: 'မင်္ဂလာပါ',
+        ),
+        contains('not pinned yet'),
+      );
+      expect(
+        aiVoiceBlocker(
+          models: _FakeModels(false),
+          runner: const UnavailableTtsRunner(),
+          voice: NaraVoice.shoon,
+          text: 'မင်္ဂလာပါ',
+        ),
+        contains('Install the Shoon'),
+      );
+      expect(
+        aiVoiceBlocker(
+          models: _FakeModels(true),
+          runner: const UnavailableTtsRunner(),
+          voice: NaraVoice.shoon,
+          text: 'မင်္ဂလာပါ',
+        ),
+        contains('not bundled yet'),
+      );
+    });
+  });
+
+  group('ProcessTtsRunner + voice clip', () {
+    test('runs sidecar with normalized text', () async {
+      List<String>? seen;
+      final runner = ProcessTtsRunner(
+        executable: '/opt/tts',
+        starter: (exe, args) async {
+          seen = args;
+          return _FakeHandle();
+        },
+      );
+      final out = await runner.synthesize(
+        modelPath: '/m/shoon.nara',
+        voiceId: 'shoon',
+        text: 'မင်္ဂလာပါ။',
+        outputWavPath: '/o.wav',
+      );
+      expect(out, '/o.wav');
+      expect(seen, contains('မင်္ဂလာပါ.'));
+      expect(seen, contains('shoon'));
+    });
+
+    test('failure surfaces stderr, empty text refused', () async {
+      final runner = ProcessTtsRunner(
+        executable: '/opt/tts',
+        starter: (exe, args) async => _FakeHandle(exit: 2, stderr: ['boom']),
+      );
+      await expectLater(
+        runner.synthesize(
+          modelPath: '/m',
+          voiceId: 'shoon',
+          text: 'hi',
+          outputWavPath: '/o.wav',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        runner.synthesize(
+          modelPath: '/m',
+          voiceId: 'shoon',
+          text: ' ',
+          outputWavPath: '/o.wav',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('voiceClipFromWav refuses unknown duration', () {
+      expect(
+        () => voiceClipFromWav(
+          id: 'v1',
+          wavPath: '/o.wav',
+          durationSeconds: null,
+          voiceLabel: 'Shoon',
+        ),
+        throwsArgumentError,
+      );
+      final clip = voiceClipFromWav(
+        id: 'v1',
+        wavPath: '/o.wav',
+        durationSeconds: 2.5,
+        voiceLabel: 'Shoon',
+      );
+      expect(clip.duration, 2.5);
+      expect(clip.isDemo, isFalse);
+    });
+  });
+}

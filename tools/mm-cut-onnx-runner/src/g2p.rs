@@ -16,6 +16,7 @@
 //!    final phoneme tokens directly (upstream feeds them through
 //!    eSpeak, which mangles them; the direct form is the intended
 //!    pronunciation).
+//!
 //! Everything else — normalization, syllable splitting/parsing,
 //! exceptions lexicon, mined voicing/schwa rules, number
 //! verbalization, char mapping, speech splitting — follows upstream
@@ -38,7 +39,7 @@ const INDEP_TO_A: &[(&str, &str)] = &[
 ];
 
 pub fn normalize(text: &str) -> String {
-    let mut text = text.replace('\u{200b}', "").replace('\u{feff}', "");
+    let mut text = text.replace(['\u{200b}', '\u{feff}'], "");
     text = text.replace("့်", "့်");
     text = text.replace("သြော်", "ဪ");
     text = text.replace("သြ", "ဩ");
@@ -795,9 +796,7 @@ pub fn phonemize(text: &str) -> String {
             if let Ok(s) = syl_to_chars(tok) {
                 out.push(s);
             }
-        } else if rhyme_split(tok).is_some() {
-            out.push(tok.into());
-        } else if is_en_token(tok) {
+        } else if rhyme_split(tok).is_some() || is_en_token(tok) {
             out.push(tok.into());
         } else if tok
             .chars()

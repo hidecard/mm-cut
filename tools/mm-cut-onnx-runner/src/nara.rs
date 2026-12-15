@@ -292,7 +292,7 @@ pub fn parse_voice_json(text: &str) -> Result<VoiceMeta, String> {
 }
 
 /// Pick the style vector whose token-length center is nearest.
-pub fn style_for_length<'a>(meta: &'a VoiceMeta, token_len: usize) -> &'a [f32] {
+pub fn style_for_length(meta: &VoiceMeta, token_len: usize) -> &[f32] {
     let mut best = 0usize;
     let mut best_dist = usize::MAX;
     for (i, c) in meta.centers.iter().enumerate() {

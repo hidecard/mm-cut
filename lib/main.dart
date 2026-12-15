@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core/app_paths.dart';
 import 'core/sidecar_factory.dart';
 
 import 'core/bridge_core_service.dart';
@@ -24,6 +25,13 @@ Future<void> main() async {
         'mm_cut/native',
       ).invokeMethod<String>('nativeLibraryDir');
       setAndroidNativeLibraryDir(dir);
+      final dirs = await const MethodChannel(
+        'mm_cut/native',
+      ).invokeMapMethod<String, String>('appDirs');
+      setAppDirs(
+        supportDir: dirs?['supportDir'],
+        exportDir: dirs?['exportDir'],
+      );
     } catch (_) {
       // Channel unavailable: sidecars stay honestly unavailable.
     }

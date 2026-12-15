@@ -111,8 +111,10 @@ model manager; it is never committed to this repo.
   clip with probed (never guessed) duration, text + voice picker UI
   gated on model installed + runner available. No cloud TTS endpoint
   is used. The `mm-cut-tts` runner shares the same skeleton crate
-  and status, so in-app synthesis stays honestly disabled until
-  inference verification + bundling lands.
+  and status, inference is wired behind the `ort` feature (package read,
+  phoneme tokenization, encoder/decoder, WAV out); raw Burmese
+  script still needs Nara's G2P frontend ported (not in the
+  package), and a synthesis smoke + bundling are still pending.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

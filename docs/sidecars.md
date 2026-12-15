@@ -20,9 +20,9 @@ panel names the exact environment variable to set. Nothing is faked.
 |---|---|---|---|
 | FFmpeg | `ffmpeg` | `MM_CUT_FFMPEG` | user-installed; bundling waits on LGPL/GPL choice (building.md) |
 | ffprobe | `ffprobe` | `MM_CUT_FFPROBE` | same as FFmpeg |
-| Whisper (auto captions) | `whisper-cli` | `MM_CUT_WHISPER_CLI` | CI builds pinned whisper.cpp **v1.9.6** (MIT) for Windows/Linux/macOS on release tags, attached as `mm-cut-sidecars-<os>-<tag>.zip` containing `sidecars/whisper-cli` + license |
-| Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | real u2netp inference wired in `tools/mm-cut-onnx-runner/` behind the `ort` feature (PNG frames in, grayscale matte PNGs out); CI `build-onnx-runner` builds it on release tags — first CI run + local smoke still have to prove it |
-| TTS (Burmese voice) | `mm-cut-tts` | `MM_CUT_TTS_RUNNER` | same crate; same status |
+| Whisper (auto captions) | `whisper-cli` | `MM_CUT_WHISPER_CLI` | CI builds pinned whisper.cpp **v1.9.6** (MIT) for Windows/Linux/macOS on release tags and **bundles it into the desktop packages** (`sidecars/` in zip/setup.exe/tar.gz/.deb, `Contents/MacOS/sidecars/` in the macOS app); also attached separately as `mm-cut-sidecars-<os>-<tag>.zip` |
+| Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | real u2netp inference wired in `tools/mm-cut-onnx-runner/` behind the `ort` feature (PNG frames in, grayscale matte PNGs out); CI `build-onnx-runner` builds it on release tags and bundles it into the desktop packages the same way — first bundled tag run + local smoke still have to prove it |
+| TTS (Burmese voice) | `mm-cut-tts` | `MM_CUT_TTS_RUNNER` | same crate; CI now builds and bundles it alongside `mm-cut-matting` |
 
 ## ONNX runner decision: tiny Rust runner (`ort`) over sherpa-onnx prebuilt
 
@@ -48,11 +48,17 @@ Evaluated 2026-12-15:
 
 ## Android
 
-No sidecar job for Android yet: apps cannot freely exec bundled
-binaries from arbitrary paths, so whisper/ONNX on Android needs the
-jniLibs/native-library route (or the Rust core via cargokit), which
-is a separate packaging step. Desktop sidecars come first; Android
-panels keep showing the honest reason until then.
+No sidecar job for Android yet, and the APK does not bundle
+sidecars: apps cannot freely exec bundled binaries from arbitrary
+paths (SELinux blocks exec from app data dirs). The feasible route
+is jniLibs — cross-compile whisper.cpp + the ONNX runner with the
+NDK for arm64-v8a/armeabi-v7a/x86_64, ship them renamed as
+`libwhisper-cli.so` / `libmm-cut-matting.so` / `libmm-cut-tts.so`
+under `android/app/src/main/jniLibs/<abi>/` with
+`extractNativeLibs=true`, and teach the locator to look in
+`nativeLibraryDir`. That needs NDK CI jobs, locator changes and
+on-device exec verification, so it is deliberately not faked in the
+workflow yet; Android panels keep showing the honest reason.
 
 ## What CI still has to prove
 

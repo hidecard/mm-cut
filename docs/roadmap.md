@@ -91,9 +91,41 @@ possible); AI panels never fake a result.
 
 ## Stage 6 — Editor depth
 
+- [x] Clip speed 0.25x-4x, volume/mute, filter presets
+      (Vivid/Warm/Cool/Mono via FFmpeg eq), fade in/out (video+audio),
+      per-clip burned-in text overlay, frame fill pad/crop — all
+      export-affecting and FFmpeg-smoke-verified (v0.1.15); preview
+      renders them approximately (v0.1.18)
+- [x] Caption burn-in (subtitles filter, v0.1.16); caption styles pending
+- [x] Preview rendering (v0.1.18): photo image / video thumbnail
+      frame, rotate/flip, filter colour matrix, fade opacity, text
+      overlay, caption at playhead; speed/volume/reverse as badges.
+      Approximation — export is the reference render; no decoded
+      video playback yet
 - [ ] Silence auto-cut, noise reduction (on-device)
-- [ ] Transitions, filters, text templates, stickers, keyframes (basic)
+- [x] Photo clips (looped still, editable duration), background
+      music import + volume mix, rotate/flip, reverse clip (v0.1.17,
+      export-verified; Rust mirror + FRB regen v0.1.18)
+- [ ] Transitions (xfade — deferred: concat graph, xfade shrinks
+      duration/desyncs captions+music; needs design pass), text
+      templates, stickers, keyframes (basic), freeze frame
+- [x] Project save/load JSON + undo/redo (v0.1.16); silent-clip
+      silence insertion in export (v0.1.16)
 - [ ] Multi-track audio, music library (royalty-free, bundled/offline)
+
+### Feature matrix vs CapCut basics (honest, v0.1.18)
+
+| Feature | Status |
+|---|---|
+| Trim/split/delete/reorder | ✅ |
+| Speed, volume/mute | ✅ export (preview badges) |
+| Filters, fade in/out, text overlay, pad/crop | ✅ export + preview approx |
+| Captions edit + SRT + burn-in | ✅ |
+| Auto caption / AI bg remove / AI voice | ✅ wired, model/sidecar dependent |
+| Photo clips, background music, rotate/flip, reverse | ✅ export + preview |
+| Transitions, stickers, keyframes | ❌ |
+| Undo/redo, project save/load | ✅ |
+| Multi-track, bundled music library | ❌ (own music import ✅) |
 
 ## Stage 7 — Platform releases
 

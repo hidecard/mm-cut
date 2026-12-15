@@ -63,7 +63,13 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 | Nara Mini v1 voice `nara-mini-1-shoon.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara | 173,121,142 B | `e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4` | Apache-2.0 (LICENSE read firsthand; NOTICE: Nara contributors, Kokoro by hexgrad, VoxCPM2 by OpenBMB — attribution must be preserved) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke test **not run** — no ONNX TTS runner in the dev VM, stated plainly rather than faked |
 
-Attribution: Nara Mini v1 by Nara contributors (Apache-2.0, https://naraaudio.app), adapted from Kokoro; OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
+Attribution: Nara Mini v1 by Nara contributors (Apache-2.0, https://naraaudio.app,
+https://huggingface.co/YeeNyunn/nara-mini-v1), adapted from Kokoro (hexgrad,
+Apache-2.0); voices developed using VoxCPM2 (OpenBMB, Apache-2.0). The
+ported frontend source carries the same notice; modified files are marked
+as changed per Apache-2.0 §4. Recommended display text: "Uses Nara Mini v1
+by Nara contributors, a Kokoro-based Burmese and English speech model.
+https://naraaudio.app — Licensed under Apache 2.0."; OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
 U-2-Net (Apache-2.0), ONNX model hosted by rembg (MIT).
 (ggerganov). The model file is downloaded by the user through the
 model manager; it is never committed to this repo.
@@ -112,9 +118,14 @@ model manager; it is never committed to this repo.
   gated on model installed + runner available. No cloud TTS endpoint
   is used. The `mm-cut-tts` runner shares the same skeleton crate
   and status, inference is wired behind the `ort` feature (package read,
-  phoneme tokenization, encoder/decoder, WAV out); raw Burmese
-  script still needs Nara's G2P frontend ported (not in the
-  package), and a synthesis smoke + bundling are still pending.
+  encoder/decoder, WAV out) and raw Burmese text synthesizes through
+  the ported Nara frontend (`tools/mm-cut-onnx-runner/src/g2p.rs`:
+  syllable G2P, 85-entry exceptions lexicon, 1,219 mined voicing/schwa
+  rules, number verbalization, names, char mapping, speech splitting;
+  verified against upstream Python outputs). English words use a small
+  built-in lexicon + letter spelling because upstream's Misaki/eSpeak
+  dependency cannot ship in the sidecar. A synthesis smoke + bundling
+  are still pending.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

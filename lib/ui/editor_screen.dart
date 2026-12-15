@@ -1205,7 +1205,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
-            if (MediaQuery.sizeOf(context).width >= 600)
+            // Status line only when there is vertical room: in
+            // landscape phones (wide but short) it overlapped the
+            // play pill and preview (Smith's v0.1.33 screenshot).
+            if (MediaQuery.sizeOf(context).width >= 600 &&
+                MediaQuery.sizeOf(context).height >= 600)
               Positioned(
                 left: 0,
                 right: 0,

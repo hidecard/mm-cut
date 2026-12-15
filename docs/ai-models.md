@@ -22,8 +22,10 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 | Feature | Model | Size | License | Notes |
 |---|---|---|---|---|
-| Auto captions | Whisper base (multilingual) | 147,951,465 B | MIT | **Pinned** (below); Burmese + English |
-| Auto captions | Whisper small | ~250 MB | MIT | Better Burmese accuracy, slower on phones |
+| Auto captions | Whisper Burmese base q5 (fine-tune) | 55,295,450 B | Apache-2.0 / MIT | **Pinned** (below); **recommended/default for Burmese** |
+| Auto captions | Whisper Burmese small q5 (fine-tune) | 175,209,680 B | Apache-2.0 / MIT | **Pinned** (below); best Burmese quality, slower |
+| Auto captions | Whisper base (multilingual) | 147,951,465 B | MIT | **Pinned** (below); English/multilingual (stock Burmese unusable, see notes) |
+| Auto captions | Whisper small (multilingual) | 487,601,967 B | MIT | **Pinned** (below); multilingual, slower (stock Burmese unusable) |
 | Background remove | U²-Net portable (u2netp, ONNX) | 4,574,861 B | Apache-2.0 / MIT | **Pinned** (below); salient-object matting |
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
@@ -45,15 +47,19 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 ## Honest accuracy notes
 
-- Burmese is a lower-resource language for Whisper: expect caption errors,
-  especially with the base model. Smoke test 2026-12-15: base transcribed
-  the English JFK sample exactly, but Burmese synthesized speech
-  (Nara TTS, `-l my`) came back as garbage mixed-script output — base
-  Burmese captions are **not usable as-is**. Captions are always
-  editable, and the pinned small model (488 MB) is offered as the
-  better-Burmese option; even small will need correction, and its
-  Burmese quality is not yet smoke-verified. Base stays the default
-  only because it is the smaller download.
+- Stock Whisper Burmese is **not usable**: smoke tests 2026-12-15 on
+  2.15s of synthesized Burmese speech (Nara TTS, `-l my`) gave
+  mixed-script garbage (base), Devanagari garbage (small) and
+  degenerate repetition (large-v3-turbo q5, not pinned). English
+  base transcribed the JFK sample exactly.
+- Burmese fine-tunes fix this on the same sample: thantzinphyo
+  Whisper-Small-ASR (converted to ggml + q5_0 by Mm Cut) returned
+  the **exact** transcript, myandev Whisper-Base-ASR q5_0 was
+  near-exact (one syllable off). Caveat: one short synthesized
+  sample — real human speech, dialects, noise and long audio are
+  untested, so captions stay editable and need review. Base q5
+  (55 MB) is the recommended/default Burmese model for phones;
+  small q5 (175 MB) is the quality option.
 - Background removal edges (hair, fingers, held objects) will not match a
   green screen; preview uses the fast segmenter, export the quality matter.
 - Offline Burmese TTS will sound less natural than cloud neural voices.
@@ -65,8 +71,10 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 |---|---|---|---|---|---|
 | Whisper base `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin | 147,951,465 B | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; whisper.cpp built from source in the dev VM transcribed its JFK sample correctly with this exact file (English; Burmese speech not yet smoke-tested) |
 
-| Whisper small `ggml-small.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | 487,601,967 B | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; optional better-Burmese upgrade, base stays default; Burmese transcription quality not yet smoke-verified |
+| Whisper small `ggml-small.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | 487,601,967 B | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; multilingual option; stock Burmese smoke-tested unusable 2026-12-15 (use Burmese fine-tunes for Burmese) |
 
+| Whisper Burmese base q5 `ggml-burmese-base-q5_0.bin` | https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-base-q5_0.bin | 55,295,450 B | `3ba2d84d5a512c4e391ec45cd50d07d14ffd4b48760e0ab06dd4fcdd3377319e` | Apache-2.0 (myandev/Whisper-Base-ASR fine-tune) / MIT (OpenAI Whisper base) | 2026-12-15: upstream safetensors downloaded, converted to ggml + q5_0-quantized by Mm Cut, hashed; whisper-cli smoke near-exact on 2.15s synthesized Burmese (human speech untested); recommended/default Burmese caption model |
+| Whisper Burmese small q5 `ggml-burmese-small-q5_0.bin` | https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-small-q5_0.bin | 175,209,680 B | `bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f` | Apache-2.0 (thantzinphyo/Whisper-Small-ASR fine-tune) / MIT (OpenAI Whisper small) | 2026-12-15: upstream safetensors downloaded, converted to ggml + q5_0 by Mm Cut, hashed; whisper-cli smoke **exact** on 2.15s synthesized Burmese (human speech untested); quality option |
 | U²-Net portable `u2netp.onnx` | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx | 4,574,861 B | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | Apache-2.0 (U-2-Net LICENSE) / MIT (rembg LICENSE.txt) | 2026-12-15: downloaded, ONNX protobuf header checked, hashed, both licenses read firsthand; matting smoke test **not run** — no onnxruntime in the dev VM or its local package cache, stated plainly rather than faked |
 
 | Nara Mini v1 voice `nara-mini-1-shoon.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara | 173,121,142 B | `e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4` | Apache-2.0 (LICENSE read firsthand; NOTICE: Nara contributors, Kokoro by hexgrad, VoxCPM2 by OpenBMB — attribution must be preserved) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke test **not run** — no ONNX TTS runner in the dev VM, stated plainly rather than faked |
@@ -80,7 +88,7 @@ Apache-2.0); voices developed using VoxCPM2 (OpenBMB, Apache-2.0). The
 ported frontend source carries the same notice; modified files are marked
 as changed per Apache-2.0 §4. Recommended display text: "Uses Nara Mini v1
 by Nara contributors, a Kokoro-based Burmese and English speech model.
-https://naraaudio.app — Licensed under Apache 2.0."; OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
+https://naraaudio.app — Licensed under Apache 2.0."; Burmese caption fine-tunes: myandev/Whisper-Base-ASR and thantzinphyo/Whisper-Small-ASR (Apache-2.0), base models OpenAI Whisper (MIT), ggml conversion + q5_0 quantization by Mm Cut, hosted on the Mm Cut models-v1 release; OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
 U-2-Net (Apache-2.0), ONNX model hosted by rembg (MIT).
 (ggerganov). The model file is downloaded by the user through the
 model manager; it is never committed to this repo.
@@ -96,7 +104,7 @@ model manager; it is never committed to this repo.
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **Whisper base, Whisper small, u2netp and all four Nara Mini voices are installable** (pinned above); every other entry
+- **Whisper Burmese base/small q5, Whisper base, Whisper small, u2netp and all four Nara Mini voices are installable** (pinned above); every other entry
   still needs its real download URL, SHA-256 and exact size pinned
   from a verified source first. Until then those panels show the
   reason and keep install disabled.

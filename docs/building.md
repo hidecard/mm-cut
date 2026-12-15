@@ -51,7 +51,7 @@ Release assets per tag (all covered by `SHA256SUMS`):
 
 | Platform | Assets |
 | --- | --- |
-| Android | `mm-cut-android-<tag>.apk` |
+| Android | `mm-cut-android-<tag>.apk` (arm64-v8a; bundles whisper/ONNX sidecars + LGPL FFmpeg 7.1.1 as jniLibs `libffmpeg.so`/`libffprobe.so`, native mpeg4/aac, no drawtext/subtitles) |
 | Windows | `mm-cut-windows-<tag>-setup.exe` (Inno Setup installer), `mm-cut-windows-<tag>.zip` (portable: `mm_cut.exe` + DLLs + `data/` — the exe alone will not run) |
 | macOS | `mm-cut-macos-<tag>.dmg` (app + Applications symlink, unsigned), `mm-cut-macos-<tag>.zip` |
 | Linux | `mm-cut-linux-<tag>.deb` (bundle in `/usr/lib/mm-cut`, `mm-cut` wrapper in `/usr/bin`, desktop entry; Depends: libgtk-3-0, libglib2.0-0, liblzma5), `mm-cut-linux-<tag>.tar.gz` |

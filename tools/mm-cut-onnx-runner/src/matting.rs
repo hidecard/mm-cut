@@ -91,9 +91,17 @@ pub fn run_matting(args: &MattingArgs) -> Result<usize, String> {
         .with_telemetry(false)
         .build()
         .map_err(|e| format!("ONNX Runtime init failed: {e}"))?;
+    // ort 2.0.0-rc.15 API (pinned exactly in Cargo.toml):
+    // Session::builder takes &Environment from ort::init().
     let mut session = ort::session::Session::builder(&env)
         .and_then(|b| b.commit_from_file(&args.model))
         .map_err(|e| format!("cannot load model {}: {e}", args.model))?;
+    // Use the model's own first input name instead of assuming one.
+    let input_name = session
+        .inputs()
+        .first()
+        .map(|i| i.name().to_owned())
+        .ok_or_else(|| format!("model {} has no inputs", args.model))?;
 
     let mut written = 0usize;
     for frame in &frames {
@@ -106,7 +114,7 @@ pub fn run_matting(args: &MattingArgs) -> Result<usize, String> {
         ))
         .map_err(|e| format!("tensor creation failed: {e}"))?;
         let outputs = session
-            .run(ort::inputs![tensor])
+            .run(ort::inputs![input_name.as_str() => tensor])
             .map_err(|e| format!("inference failed on {}: {e}", frame.display()))?;
         // u2netp emits 7 side outputs; the first is the fused mask.
         let (shape, mask) = outputs[0]

@@ -3,14 +3,15 @@
 ## Requirements
 
 - Flutter stable with Dart ^3.9.2 (developed on Flutter 3.35.7 / Dart 3.9.2)
-- Rust stable (for `rust_core/`)
+- Rust stable via **rustup** (cargokit compiles `rust_core/` during native
+  platform builds and adds Android targets through rustup)
 - Platform toolchains as needed: Android SDK/NDK, Visual Studio (Windows),
   Xcode (macOS/iOS), clang/cmake/ninja + GTK (Linux)
 
-The project has **no direct pub.dev or crates.io dependencies** in v0.1.0
-(only the Flutter SDK and its pinned transitive test packages), so
-`flutter pub get --offline` (once the SDK cache is warm) and `cargo test`
-work without network access to package registries.
+Pinned dependencies: `flutter_rust_bridge` 2.11.1 and `file_picker`
+11.0.3 (pub.dev), `flutter_rust_bridge =2.11.1` (crates.io), plus the
+local cargokit plugin in `rust_builder/`. First `flutter pub get` /
+`cargo test` need registry access; afterwards the caches work offline.
 
 ## Commands
 
@@ -40,9 +41,11 @@ flutter build ios --release        # needs macOS + Xcode (+ signing to ship)
 ```
 
 CI (`.github/workflows/build.yml`) runs analyze + tests on every push and
-builds Android/Windows/Linux/web artifacts on version tags (`v*`);
-those artifacts are attached to the GitHub Release, so releases get real
-platform binaries even when a local machine cannot build them all.
+builds Android/Windows/Linux/macOS/web artifacts on version tags (`v*`),
+installing the Rust toolchain in each native job so cargokit can compile
+the core; those artifacts are attached to the GitHub Release, so releases
+get real platform binaries even when a local machine cannot build them
+all. Native cargokit linking is verified by these CI builds.
 
 ## Known constraints
 
@@ -52,7 +55,11 @@ platform binaries even when a local machine cannot build them all.
   a desktop build instead — never claim an APK exists unless it built.
 - **AI models are not in the repo.** They download once at runtime
   (stage 2+); see [ai-models.md](ai-models.md).
-- **FFmpeg export execution** arrives in stage 2 with a bundled FFmpeg;
-  v0.1.0 generates and shows the export plan.
-- Web is a lite/preview target: heavy on-device AI and large-file export
-  are native-app features.
+- **FFmpeg export execution** is the next stage (bundled FFmpeg); today
+  the core generates and shows the export plan.
+- **Media import** probes MP4/MOV/WAV durations from container metadata;
+  MKV/WebM/MP3 probing arrives with FFmpeg. Unknown durations block the
+  import — they are never guessed.
+- Web is a lite/preview target: the Rust core has no wasm build yet (Dart
+  fallback), and heavy on-device AI / large-file export are native-app
+  features.

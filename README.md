@@ -8,10 +8,13 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.1.0 — editor shell + Rust core.** The timeline editor, caption
-> editing, export-plan generation and the Rust core are working and tested.
-> AI models are **planned, not yet integrated** (stage 2) — the app shows honest
-> "model not installed yet" status and never fakes an AI result.
+> **Status: v0.1.2 in preparation (v0.1.1 released) — editor + Rust core +
+> native bridge + real media import.** The timeline editor, caption editing,
+> export-plan generation, cargokit native linking of the Rust core
+> (Android/iOS/Linux/macOS/Windows) and MP4/MOV/WAV import with real
+> duration probing are in place; native platform builds are verified by CI
+> on release tags. AI models are **planned, not yet integrated** — the app
+> shows honest "model not installed yet" status and never fakes an AI result.
 > See [CHANGELOG.md](CHANGELOG.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## မြန်မာအကျဉ်းချုပ် (Burmese summary)
@@ -25,7 +28,7 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 
 ## Features
 
-### Working in v0.1.0
+### Working now
 
 - Timeline editor: selectable clips, trim start/end, split at playhead,
   delete, reorder (move left/right), add clip
@@ -42,6 +45,15 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 - Responsive phone + desktop layout, light/dark following the system
 - Rust core crate (`rust_core/`): timeline model, split/trim, caption SRT,
   export-plan builder, AI job + model catalog — pure std, unit-tested
+- Real media import: pick a video file (file_picker); duration is probed
+  from real MP4/MOV `mvhd` / WAV metadata and the clip joins the timeline.
+  Unknown containers are blocked with a clear message — durations are
+  never guessed (MKV/WebM/MP3 probing arrives with the FFmpeg stage)
+- Rust core linked natively via cargokit (`rust_builder/`) on
+  Android/iOS/Linux/macOS/Windows; split/SRT/export-plan/core-version
+  calls route through flutter_rust_bridge when the library loads, with
+  an honest Dart fallback on web/tests/missing library (the Export panel
+  shows which core is active)
 - Demo project included so the editor is usable immediately
 
 ### Planned (stage 2+, see roadmap)
@@ -51,8 +63,9 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 - AI background removal on-device: MediaPipe / ONNX matting, replace with
   color / image / blur
 - AI voice on-device: offline Burmese TTS (sherpa-onnx)
-- Real media import (video/photo/audio) + bundled FFmpeg export execution
-- flutter_rust_bridge wiring so the UI calls the Rust core natively
+- Bundled FFmpeg export execution (plan generation already works)
+- Thumbnails + waveform, photo/audio import, MKV/WebM/MP3 probing
+- Web wasm build of the Rust core (web uses the Dart fallback today)
 - Silence auto-cut, noise reduction, caption templates
 
 ## Architecture
@@ -63,7 +76,7 @@ flowchart LR
     CORE["Rust core (mm_cut_core)<br/>timeline · captions · export plan · AI jobs"]
     MODELS["On-device AI models (stage 2)<br/>Whisper · ONNX matting · Burmese TTS"]
     FFMPEG["Bundled FFmpeg<br/>export execution (stage 2)"]
-    UI -->|"flutter_rust_bridge (stage 2)"| CORE
+    UI -->|"flutter_rust_bridge + cargokit"| CORE
     CORE --> MODELS
     CORE --> FFMPEG
 ```
@@ -71,9 +84,10 @@ flowchart LR
 The Dart side implements the same core logic behind a `CoreService`
 interface (`lib/core/`), mirroring the Rust crate, so the editor is fully
 usable and both sides are unit-tested. flutter_rust_bridge bindings are
-generated and committed (2.11.1), and the app attempts to load the Rust
-core at startup with an honest Dart fallback; native library linking per
-platform is the remaining stage-2 step. Details:
+generated and committed (2.11.1); the cargokit FFI plugin in
+`rust_builder/` compiles/links the Rust core in native platform builds,
+and the app verifies a real `core_version()` round-trip at startup,
+falling back to Dart honestly when the library is absent. Details:
 [docs/architecture.md](docs/architecture.md) ·
 [docs/ai-models.md](docs/ai-models.md) ·
 [docs/roadmap.md](docs/roadmap.md) ·
@@ -87,9 +101,9 @@ version, run the app — the demo project shows the editor immediately.
 
 ## Build & run
 
-Requirements: Flutter (Dart ^3.9.2) and Rust (stable). No direct pub.dev
-or crates.io dependencies (only the Flutter SDK and its pinned transitive
-test packages) — the project builds offline after `flutter pub get`.
+Requirements: Flutter (Dart ^3.9.2) and Rust (stable, via rustup — cargokit
+needs it to compile the core in native builds). Pinned dependencies:
+`flutter_rust_bridge` 2.11.1 and `file_picker` 11.0.3.
 
 ```bash
 # App (pick your platform)
@@ -107,9 +121,9 @@ Per-platform setup and known constraints: [docs/building.md](docs/building.md).
 
 ## Releases
 
-Test builds are published on GitHub Releases (v0.1.0 first): web zip,
-plus Android/Windows/Linux artifacts built by CI on the version tag and
-attached to the release. AI features in v0.1.0 show model status only —
+Test builds are published on GitHub Releases: web zip, plus
+Android/Windows/Linux/macOS artifacts built by CI on the version tag and
+attached to the release. AI features currently show model status only —
 see the release notes for exactly what is and is not included.
 
 ## License

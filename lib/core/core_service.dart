@@ -2,10 +2,12 @@ import 'models.dart';
 
 /// The editor-core operations the UI needs.
 ///
-/// Stage 2 replaces [LocalCoreService] with a flutter_rust_bridge-backed
-/// implementation calling the Rust crate in `rust_core/`. The interface is
-/// the contract; the logic is identical on both sides and covered by tests
-/// in Dart (`test/core_service_test.dart`) and Rust (`cargo test`).
+/// [LocalCoreService] is the synchronous Dart implementation used for
+/// hot paths and as fallback when the Rust native library is not linked.
+/// Async calls route through `BridgeCoreService`
+/// (`lib/core/bridge_core_service.dart`) to the Rust crate in
+/// `rust_core/` when it is linked. Logic is identical on both sides and
+/// covered by tests in Dart and Rust (`cargo test`).
 abstract class CoreService {
   double totalDuration(List<Clip> clips);
 

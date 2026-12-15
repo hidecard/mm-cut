@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/bridge_core_service.dart';
 import 'core/rust_bridge.dart';
 import 'ui/editor_screen.dart';
 
@@ -9,7 +10,7 @@ Future<void> main() async {
   // otherwise the Dart core implementation stays in charge (honest
   // fallback, see lib/core/rust_bridge.dart).
   await tryInitRustCore();
-  runApp(const MmCutApp());
+  runApp(MmCutApp(gateway: createCoreGateway()));
 }
 
 /// Mm Cut — free, no-API, on-device cross-platform video editor.
@@ -17,7 +18,10 @@ Future<void> main() async {
 /// Flutter UI + Rust core (`rust_core/`). Light/dark follows the system;
 /// there is no theme toggle by design.
 class MmCutApp extends StatelessWidget {
-  const MmCutApp({super.key});
+  const MmCutApp({super.key, this.gateway});
+
+  /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
+  final BridgeCoreService? gateway;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +44,7 @@ class MmCutApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: const EditorScreen(),
+      home: EditorScreen(gateway: gateway),
     );
   }
 }

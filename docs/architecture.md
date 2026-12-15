@@ -42,15 +42,21 @@ flowchart TB
 - **React + Rust (Tauri)** was considered: good desktop story, but the
   phone UI would run in a WebView.
 
-## v0.1.0 reality (honest status)
+## Current reality (honest status, 0.1.2 in preparation)
 
-- The Rust core is real and unit-tested (`cargo test`), pure std, zero crates.
+- The Rust core is real and unit-tested (`cargo test`); its only crate
+  dependency is flutter_rust_bridge itself.
 - The Dart side implements the **same logic** behind `CoreService`
-  (`lib/core/core_service.dart`) and is unit/widget-tested. This keeps the
-  editor fully usable today.
-- **flutter_rust_bridge bindings are generated and committed** (see FRB
-  wiring status below), but the native library is not linked into app
-  builds yet, so at runtime the Dart core stays in charge.
+  (`lib/core/core_service.dart`) and is unit/widget-tested. It serves
+  sync hot paths (playhead/trim) and is the fallback when the native
+  library is absent.
+- **flutter_rust_bridge bindings are generated and committed**, and the
+  cargokit plugin in `rust_builder/` compiles/links the core in native
+  platform builds (Android/iOS/Linux/macOS/Windows). Async calls
+  (split/SRT/export-plan/version) route through `BridgeCoreService`.
+  Native linking is CI-verified on release tags — the dev VM has no
+  Android SDK/CMake, so it is not locally verified. Web has no wasm
+  build yet and uses the Dart fallback.
 - The model manager core (download/verify/cache state machine) is real on
   both sides; no model source is pinned yet, so installs stay disabled.
 - AI panels show model status only. No AI result is ever faked.
@@ -67,23 +73,33 @@ Done and verified in the build VM:
   Regenerate with: `flutter_rust_bridge_codegen generate`
   (note: codegen injects `mod frb_generated;` at the top of `lib.rs` —
   move it below the `//!` doc comments or Rust fails with E0753).
-- `lib/core/rust_bridge.dart` attempts `RustLib.init()` at startup and
-  falls back honestly to the Dart core when the native library is absent
-  (always on web, until the wasm build lands).
+- `lib/core/rust_bridge.dart` attempts `RustLib.init()` plus a real
+  `core_version()` round-trip at startup and falls back honestly to the
+  Dart core when the native library is absent (always on web, until the
+  wasm build lands). The Export panel shows which core is active.
+- Cargokit native linking landed via `flutter_rust_bridge_codegen
+  integrate --rust-crate-dir rust_core` (demo overlay discarded; only
+  the `rust_builder/` glue kept). CI platform jobs install the Rust
+  toolchain; a macOS job was added. First tag run after this change is
+  the native-linking verification — watch it before claiming success.
+- `BridgeCoreService` (`lib/core/bridge_core_service.dart`) routes
+  async core calls through the generated bindings when ready; any
+  bridge failure drops the adapter and falls back to Dart. Fake-adapter
+  tests prove routing + fallback.
+- Real media import: file_picker + MP4/MOV `mvhd` / WAV metadata probe
+  (`lib/core/media_import.dart`, `media_probe_io.dart`). Unknown
+  containers block import; durations are never fabricated.
 
 Remaining, in order:
 
-1. Cargokit/native linking per platform (`flutter_rust_bridge_codegen
-   integrate` or manual cargokit wiring for Android/Windows/macOS/Linux/
-   iOS) + Rust toolchain in CI; verify a real `RustLib.init()` and a
-   bridge call (e.g. `coreVersion()`) on Android + Windows CI artifacts.
-2. Web: `flutter_rust_bridge_codegen build-web` wasm artifacts +
+1. Verify cargokit native builds + a real bridge call on the next CI
+   tag run (Android/Windows/Linux/macOS artifacts); fix forward if red.
+2. Bundled FFmpeg export execution with progress; ffprobe for
+   MKV/WebM/MP3 durations, thumbnails + waveform.
+3. Web: `flutter_rust_bridge_codegen build-web` wasm artifacts +
    cross-origin-isolation headers for the web lite build.
-3. Swap `LocalCoreService` for the bridge-backed service behind the same
-   interface; keep Dart tests as the contract, Rust tests as the engine
-   proof.
 4. Add native engines behind the Rust core: sherpa-onnx (captions +
-   voice), ONNX Runtime / MediaPipe (matting), bundled FFmpeg (export).
+   voice), ONNX Runtime / MediaPipe (matting).
 
 ## Data model
 

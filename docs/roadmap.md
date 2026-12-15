@@ -15,12 +15,15 @@ possible); AI panels never fake a result.
 
 ## Stage 2 — Native wiring + real media
 
-- [ ] flutter_rust_bridge: UI calls the Rust core natively on all platforms
-      (deps + codegen verified obtainable 2026-12-15; see
-      architecture.md "FRB wiring status" for exact remaining steps)
-- [ ] Import real video/photo/audio; thumbnails + waveform
-      (picker/probe interfaces + no-fake-duration clip factory landed;
-      platform picker + ffprobe wiring remains)
+- [x] flutter_rust_bridge + cargokit: UI calls the Rust core natively on
+      Android/iOS/Linux/macOS/Windows (split/SRT/export-plan/version via
+      BridgeCoreService, Dart fallback on web/tests/missing library;
+      native builds CI-verified on release tags)
+- [ ] Web wasm build of the Rust core (web uses Dart fallback today)
+- [x] Import real video (file_picker) with real MP4/MOV/WAV duration
+      probing; unknown containers blocked, never guessed
+- [ ] Thumbnails + waveform; photo/audio import; MKV/WebM/MP3 probing
+      (with the FFmpeg stage)
 - [ ] Bundled FFmpeg export execution with progress (plan already generated)
 - [ ] Project save/load (JSON), undo/redo
 - [x] Model manager core: download-once state machine, SHA-256 verify

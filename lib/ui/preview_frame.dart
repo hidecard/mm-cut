@@ -7,14 +7,18 @@ import '../core/models.dart';
 
 /// Preview rendering of one timeline frame.
 ///
-/// Honest scope: this is an *approximation* of the FFmpeg export, not
-/// a decoded video frame. Photo clips show the real image file;
-/// video clips show their real FFmpeg thumbnail frame when available
-/// (placeholder otherwise). Rotate/flip, filter presets (colour
-/// matrix approximating the export `eq`/`colorbalance`/`hue` chain),
-/// fade opacity, text overlay and the caption cue at the playhead
-/// are rendered live. Speed/volume/reverse cannot be heard/seen in a
-/// still preview, so they are shown as badges instead of faked.
+/// Honest scope: when [videoView] is supplied it is the real
+/// decoded video surface (platform decoder, synced to the
+/// playhead, clip speed/volume applied); otherwise photo clips
+/// show the real image file and video clips their real FFmpeg
+/// thumbnail frame (placeholder otherwise). Either way this is an
+/// *approximation* of the FFmpeg export: rotate/flip, filter
+/// presets (colour matrix approximating the export
+/// `eq`/`colorbalance`/`hue` chain), fade opacity, text overlay,
+/// the caption cue at the playhead (in the selected caption style
+/// preset) and the zoom in/out animation preset are rendered
+/// live. Reverse/noise reduction cannot be played by a forward
+/// decoder, so they stay badges / thumbnail fallback.
 class PreviewFrame extends StatelessWidget {
   const PreviewFrame({
     super.key,
@@ -23,6 +27,8 @@ class PreviewFrame extends StatelessWidget {
     this.cue,
     this.imageBytes,
     this.fitMode = FitMode.pad,
+    this.captionStyle = CaptionStylePreset.classic,
+    this.videoView,
   });
 
   final Clip? clip;
@@ -34,6 +40,14 @@ class PreviewFrame extends StatelessWidget {
   /// Real image/thumbnail bytes, or null for the honest placeholder.
   final Uint8List? imageBytes;
   final FitMode fitMode;
+
+  /// Caption style preset approximated in preview (export burn-in
+  /// uses the same preset's ASS force_style).
+  final CaptionStylePreset captionStyle;
+
+  /// Decoded video surface for [clip] when playback is available
+  /// and synced; null falls back to image/thumbnail/placeholder.
+  final Widget? videoView;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +64,11 @@ class PreviewFrame extends StatelessWidget {
                 opacity: previewFadeOpacity(clip, localTime),
                 child: ColorFiltered(
                   colorFilter: previewColorFilter(clip.filter),
-                  child: _oriented(clip, _content(context, clip)),
+                  child: Transform.scale(
+                    key: const Key('preview-zoom'),
+                    scale: previewZoomScale(clip, localTime),
+                    child: _oriented(clip, _content(context, clip)),
+                  ),
                 ),
               )
             else
@@ -80,33 +98,55 @@ class PreviewFrame extends StatelessWidget {
                   ),
                 ),
               ),
+            if (clip != null && clip.sticker.trim().isNotEmpty)
+              Positioned(
+                top: clip.stickerPosition == StickerPosition.center ? null : 12,
+                bottom: clip.stickerPosition == StickerPosition.bottomRight
+                    ? 56
+                    : clip.stickerPosition == StickerPosition.center
+                    ? 0
+                    : null,
+                left: clip.stickerPosition == StickerPosition.topLeft
+                    ? 12
+                    : clip.stickerPosition == StickerPosition.center
+                    ? 0
+                    : null,
+                right:
+                    clip.stickerPosition == StickerPosition.topRight ||
+                        clip.stickerPosition == StickerPosition.bottomRight
+                    ? 12
+                    : clip.stickerPosition == StickerPosition.center
+                    ? 0
+                    : null,
+                child: Center(
+                  child: Text(
+                    clip.sticker.trim(),
+                    key: const Key('preview-sticker'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 40,
+                      shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                    ),
+                  ),
+                ),
+              ),
             if (cue != null)
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    cue!.text,
-                    key: const Key('preview-caption'),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+                top: switch (captionStyle.position) {
+                  CaptionPosition.top => 16.0,
+                  CaptionPosition.center => 0.0,
+                  CaptionPosition.bottom => null,
+                },
+                bottom: switch (captionStyle.position) {
+                  CaptionPosition.bottom => 16.0,
+                  CaptionPosition.center => 0.0,
+                  CaptionPosition.top => null,
+                },
+                child: captionStyle.position == CaptionPosition.center
+                    ? Center(child: _captionBox())
+                    : _captionBox(),
               ),
           ],
         ),
@@ -114,7 +154,35 @@ class PreviewFrame extends StatelessWidget {
     );
   }
 
+  Widget _captionBox() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        cue!.text,
+        key: const Key('preview-caption'),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: Color(captionStyle.previewColorArgb),
+          fontSize: captionStyle.previewFontSize,
+          fontWeight: captionStyle.previewBold
+              ? FontWeight.w800
+              : FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _content(BuildContext context, Clip clip) {
+    final video = videoView;
+    if (video != null) {
+      return KeyedSubtree(key: const Key('preview-video'), child: video);
+    }
     final bytes = imageBytes;
     if (bytes != null && bytes.isNotEmpty) {
       return Image.memory(
@@ -210,6 +278,8 @@ class PreviewFrame extends StatelessWidget {
       if (clip.rotationDeg != 0) '${clip.rotationDeg}°',
       if (clip.flipH) 'Flip H',
       if (clip.flipV) 'Flip V',
+      if (clip.animation != AnimationPreset.none) clip.animation.label,
+      if (clip.noiseReduction) 'Denoise',
     ];
     if (badges.isEmpty) return const SizedBox.shrink();
     return Positioned(
@@ -333,4 +403,17 @@ ColorFilter _eqMatrix({
     1,
     0,
   ]);
+}
+
+/// Zoom scale at [localTime] into [clip], mirroring the export
+/// `zoompan` ramp (1.0 <-> 1.5 linear over the clip). 1 when the
+/// animation preset is none.
+double previewZoomScale(Clip clip, double localTime) {
+  if (clip.animation == AnimationPreset.none) return 1;
+  final dur = clip.duration;
+  if (!localTime.isFinite || dur <= 0) {
+    return clip.animation == AnimationPreset.zoomOut ? 1.5 : 1;
+  }
+  final t = (localTime / dur).clamp(0.0, 1.0).toDouble();
+  return clip.animation == AnimationPreset.zoomIn ? 1 + 0.5 * t : 1.5 - 0.5 * t;
 }

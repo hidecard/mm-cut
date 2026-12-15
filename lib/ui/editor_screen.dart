@@ -22,10 +22,13 @@ import '../core/models.dart';
 import '../core/project_file.dart';
 import '../core/project_store.dart';
 import '../core/project_store_factory.dart';
+import '../core/silence_cut.dart';
 import '../core/temp_text_file.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
 import 'preview_frame.dart';
+import 'preview_player.dart';
+import 'preview_player_factory.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
 
@@ -64,6 +67,8 @@ class EditorScreen extends StatefulWidget {
     this.ttsRunner,
     this.thumbnailProvider,
     this.projectStore,
+    this.silenceDetector,
+    this.previewPlayerFactory,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -114,6 +119,14 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to file_picker project open/save.
   final ProjectStore? projectStore;
 
+  /// Injectable for tests; defaults to located-FFmpeg silencedetect.
+  final SilenceDetector? silenceDetector;
+
+  /// Injectable for tests; defaults to the platform decoder
+  /// (Android/iOS/macOS) with honest thumbnail fallback where
+  /// decoded playback is unavailable (Windows/Linux/web).
+  final PreviewPlayerFactory? previewPlayerFactory;
+
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
@@ -158,12 +171,33 @@ class _EditorScreenState extends State<EditorScreen> {
   double _playhead = 0;
   bool _playing = false;
   Timer? _timer;
+
+  /// Decoded preview playback, created lazily on first playable
+  /// clip so demo/photo timelines never touch the platform decoder.
+  PreviewPlayerController? _previewPlayer;
+  String? _previewClipId;
+  bool _previewReady = false;
+  bool _previewOpening = false;
+  String? _previewFailedClipId;
+  String _previewStatus = 'Thumbnail preview';
+  int _previewGeneration = 0;
+  double? _previewAppliedSpeed;
+  double? _previewAppliedVolume;
+  bool? _previewAppliedPlaying;
   AspectPreset _aspect = AspectPreset.vertical;
   EditorTool _tool = EditorTool.edit;
   int _exportHeight = 1920;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
-  BackgroundTrack? _backgroundTrack;
+  CaptionStylePreset _captionStyle = CaptionStylePreset.classic;
+  late final SilenceDetector _silenceDetector =
+      widget.silenceDetector ?? createDefaultSilenceDetector();
+  double _silenceMinDuration = 0.5;
+  bool _detectingSilence = false;
+  String? _silenceStatus;
+  ({String clipId, SilenceCutResult result})? _silenceSuggestion;
+  final List<AudioTrack> _audioTracks = [];
+  int _trackCounter = 0;
   final ProjectHistory _history = ProjectHistory();
   int _demoCounter = 3;
   int _cueCounter = 2;
@@ -202,6 +236,9 @@ class _EditorScreenState extends State<EditorScreen> {
         )
         .join(' ');
     _history.record(_snapshot());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncPreviewPlayer();
+    });
     _refreshCoreVersion();
     _refreshSrt();
   }
@@ -227,7 +264,8 @@ class _EditorScreenState extends State<EditorScreen> {
     _exportHeight,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
-    backgroundTrack: _backgroundTrack,
+    captionStyle: _captionStyle,
+    audioTracks: List.of(_audioTracks),
   );
 
   Future<void> _refreshExportPlan() async {
@@ -315,12 +353,16 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _voiceText.dispose();
     _timer?.cancel();
+    _previewGeneration++;
+    _previewPlayer?.dispose();
+    _previewPlayer = null;
     _exportExecutor.cancel();
     super.dispose();
   }
 
   void _togglePlay() {
     if (_total <= 0) return;
+    _previewFailedClipId = null; // Play retries a failed decoder open.
     setState(() {
       // Pressing Play at the end restarts from the beginning.
       if (!_playing && _playhead >= _total) _playhead = 0;
@@ -341,7 +383,125 @@ class _EditorScreenState extends State<EditorScreen> {
             _timer?.cancel();
           }
         });
+        _syncPreviewPlayer();
       });
+    }
+    _syncPreviewPlayer();
+  }
+
+  /// Clip under the playhead + timeline-local time into it.
+  /// Start times honour transition overlaps.
+  ({Clip? clip, double localTime}) _playheadClip() {
+    final index = widget.core.clipIndexAt(_clips, _playhead);
+    if (index < 0) return (clip: _selectedClip, localTime: 0);
+    final starts = widget.core.clipStartTimes(_clips);
+    final clip = _clips[index];
+    return (
+      clip: clip,
+      localTime: (_playhead - starts[index]).clamp(0.0, clip.duration),
+    );
+  }
+
+  /// Keep decoded playback on the playhead clip: open on clip
+  /// change, apply clip speed/volume, seek on drift/scrub, play or
+  /// pause with the timeline. Any failure falls back to the
+  /// thumbnail preview with the reason in [_previewStatus].
+  void _syncPreviewPlayer() {
+    final (:clip, :localTime) = _playheadClip();
+    if (clip == null) {
+      _previewPlayer?.pause();
+      return;
+    }
+    final blocker = previewPlaybackBlocker(clip);
+    if (blocker != null) {
+      _previewPlayer?.pause();
+      _previewAppliedPlaying = false;
+      if (_previewReady || _previewClipId != clip.id) {
+        setState(() {
+          _previewReady = false;
+          _previewClipId = clip.id;
+          _previewStatus = 'Thumbnail preview — $blocker';
+        });
+      }
+      return;
+    }
+    final player = _previewPlayer ??=
+        (widget.previewPlayerFactory ?? createDefaultPreviewPlayer)();
+    if (!player.isReady || player.openedPath != clip.sourcePath) {
+      if (_previewOpening || _previewFailedClipId == clip.id) return;
+      _previewOpening = true;
+      _previewClipId = clip.id;
+      _previewReady = false;
+      _previewAppliedSpeed = null;
+      _previewAppliedVolume = null;
+      _previewAppliedPlaying = null;
+      final generation = ++_previewGeneration;
+      player
+          .open(clip.sourcePath)
+          .then((_) {
+            _previewOpening = false;
+            if (!mounted || generation != _previewGeneration) return;
+            setState(() {
+              _previewReady = true;
+              _previewStatus =
+                  'Decoded playback — speed/volume applied '
+                  '(volume caps at 100% in preview)';
+            });
+            _applyPreviewPlayerState(clip, localTime, forceSeek: true);
+          })
+          .catchError((Object e) {
+            _previewOpening = false;
+            _previewFailedClipId = clip.id;
+            if (!mounted || generation != _previewGeneration) return;
+            setState(() {
+              _previewReady = false;
+              _previewStatus =
+                  'Thumbnail preview — decoded playback unavailable: $e';
+            });
+          });
+      return;
+    }
+    _previewClipId = clip.id;
+    if (!_previewReady) {
+      setState(() => _previewReady = true);
+    }
+    _applyPreviewPlayerState(clip, localTime);
+  }
+
+  void _applyPreviewPlayerState(
+    Clip clip,
+    double localTime, {
+    bool forceSeek = false,
+  }) {
+    final player = _previewPlayer;
+    if (player == null || !player.isReady) return;
+    final speed = clip.effectiveSpeed;
+    if (_previewAppliedSpeed != speed) {
+      _previewAppliedSpeed = speed;
+      player.setSpeed(speed);
+    }
+    final volume = previewPlayerVolume(clip);
+    if (_previewAppliedVolume != volume) {
+      _previewAppliedVolume = volume;
+      player.setVolume(volume);
+    }
+    final expected = previewSourceTime(clip, localTime);
+    final actual = player.position.inMilliseconds / 1000;
+    if (forceSeek ||
+        previewNeedsSeek(
+          expectedSeconds: expected,
+          actualSeconds: actual,
+          playing: _playing,
+        )) {
+      player.seekTo(Duration(milliseconds: (expected * 1000).round()));
+    }
+    if (_previewAppliedPlaying != _playing) {
+      _previewAppliedPlaying = _playing;
+      if (_playing) {
+        player.play();
+      } else {
+        player.pause();
+      }
     }
   }
 
@@ -365,8 +525,9 @@ class _EditorScreenState extends State<EditorScreen> {
     exportHeight: _exportHeight,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
+    captionStyle: _captionStyle,
     selectedIndex: _selected,
-    backgroundTrack: _backgroundTrack,
+    audioTracks: List.of(_audioTracks),
   );
 
   void _recordHistory() => _history.record(_snapshot());
@@ -383,7 +544,25 @@ class _EditorScreenState extends State<EditorScreen> {
       _exportHeight = project.exportHeight;
       _fitMode = project.fitMode;
       _burnCaptions = project.burnCaptions;
-      _backgroundTrack = project.backgroundTrack;
+      _captionStyle = project.captionStyle;
+      _audioTracks
+        ..clear()
+        ..addAll(project.audioTracks);
+      // Legacy single background track migrates into the track list.
+      final legacy = project.backgroundTrack;
+      if (legacy != null &&
+          !_audioTracks.any((t) => t.sourcePath == legacy.sourcePath)) {
+        _audioTracks.insert(
+          0,
+          AudioTrack(
+            id: 'background',
+            name: legacy.name,
+            sourcePath: legacy.sourcePath,
+            volume: legacy.volume,
+            sourceDuration: legacy.sourceDuration,
+          ),
+        );
+      }
       _selected = project.selectedIndex.clamp(0, _clips.length - 1);
       _playhead = _playhead.clamp(0, _total);
     });
@@ -526,7 +705,11 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Music import: background track mixed under clip audio in export,
   /// looped to cover the timeline. Volume slider in the edit panel.
-  Future<void> _importMusic() async {
+  Future<void> _importMusic() => _importAudioTrack(AudioTrackKind.music);
+
+  Future<void> _importVoice() => _importAudioTrack(AudioTrackKind.voice);
+
+  Future<void> _importAudioTrack(AudioTrackKind kind) async {
     if (_importing) return;
     setState(() => _importing = true);
     try {
@@ -534,17 +717,27 @@ class _EditorScreenState extends State<EditorScreen> {
       if (source == null || !mounted) return;
       final info = await _mediaProbe.probeInfo(source);
       if (!mounted) return;
-      final track = backgroundTrackFromSource(
+      final bg = backgroundTrackFromSource(
         source,
         durationSeconds: info.durationSeconds,
+        volume: kind == AudioTrackKind.voice ? 1 : 0.5,
       );
-      setState(() => _backgroundTrack = track);
+      final track = AudioTrack(
+        id: 'track-${++_trackCounter}',
+        name: bg.name,
+        sourcePath: bg.sourcePath,
+        kind: kind,
+        volume: bg.volume,
+        startOffset: kind == AudioTrackKind.voice ? _playhead : 0,
+        loop: kind == AudioTrackKind.music,
+        sourceDuration: bg.sourceDuration,
+      );
+      setState(() => _audioTracks.add(track));
       _recordHistory();
       _refreshExportPlan();
       _snack(
-        'Background music: ${track.name}'
-        '${track.sourceDuration != null ? ' (${_fmt(track.sourceDuration!)}s, looped)' : ' (looped)'}'
-        ' — volume in Edit.',
+        '${kind.label} track added: ${track.name} — '
+        'offset/volume in Edit.',
       );
     } catch (error) {
       if (mounted) _snack('Music import failed: $error');
@@ -723,16 +916,16 @@ class _EditorScreenState extends State<EditorScreen> {
 
   // ---------- Preview ----------
   Widget _previewArea() {
-    final clipIndex = widget.core.clipIndexAt(_clips, _playhead);
-    final currentClip = clipIndex >= 0 ? _clips[clipIndex] : _selectedClip;
-    var localTime = 0.0;
-    if (clipIndex >= 0) {
-      var start = 0.0;
-      for (var i = 0; i < clipIndex; i++) {
-        start += _clips[i].duration;
-      }
-      localTime = (_playhead - start).clamp(0.0, _clips[clipIndex].duration);
-    }
+    final (:clip, :localTime) = _playheadClip();
+    final currentClip = clip;
+    final videoView =
+        (_previewReady &&
+            currentClip != null &&
+            _previewClipId == currentClip.id &&
+            _previewPlayer != null &&
+            _previewPlayer!.isReady)
+        ? _previewPlayer!.buildView(context, crop: _fitMode == FitMode.crop)
+        : null;
     CaptionCue? currentCue;
     for (final cue in _cues) {
       if (cue.contains(_playhead)) currentCue = cue;
@@ -762,7 +955,11 @@ class _EditorScreenState extends State<EditorScreen> {
               child: AspectRatio(
                 aspectRatio: _aspect.ratio,
                 child: currentClip == null
-                    ? const PreviewFrame(clip: null, localTime: 0)
+                    ? PreviewFrame(
+                        clip: null,
+                        localTime: 0,
+                        captionStyle: _captionStyle,
+                      )
                     : FutureBuilder<Uint8List?>(
                         future: _previewBytesFor(currentClip),
                         builder: (context, snapshot) => PreviewFrame(
@@ -771,6 +968,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           cue: currentCue,
                           imageBytes: snapshot.data,
                           fitMode: _fitMode,
+                          captionStyle: _captionStyle,
+                          videoView: videoView,
                         ),
                       ),
               ),
@@ -779,7 +978,8 @@ class _EditorScreenState extends State<EditorScreen> {
           if (MediaQuery.sizeOf(context).height >= 560) ...[
             const SizedBox(height: 4),
             Text(
-              'Preview approximates export; speed/volume/reverse = badges.',
+              key: const Key('preview-status'),
+              '$_previewStatus · preview approximates export.',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
               maxLines: 1,
@@ -793,7 +993,10 @@ class _EditorScreenState extends State<EditorScreen> {
             children: [
               IconButton(
                 tooltip: 'Back to start',
-                onPressed: () => setState(() => _playhead = 0),
+                onPressed: () {
+                  setState(() => _playhead = 0);
+                  _syncPreviewPlayer();
+                },
                 icon: const Icon(Icons.skip_previous),
               ),
               FilledButton.icon(
@@ -896,7 +1099,10 @@ class _EditorScreenState extends State<EditorScreen> {
               key: const Key('playhead-slider'),
               value: _playhead.clamp(0, _total == 0 ? 1 : _total).toDouble(),
               max: _total == 0 ? 1 : _total,
-              onChanged: (v) => setState(() => _playhead = v),
+              onChanged: (v) {
+                setState(() => _playhead = v);
+                _syncPreviewPlayer();
+              },
             ),
           ),
           // Clips keep a usable minimum width and the strip scrolls
@@ -1180,10 +1386,13 @@ class _EditorScreenState extends State<EditorScreen> {
           max: 4,
           divisions: 15,
           label: '${clip.effectiveSpeed.toStringAsFixed(2)}x',
-          onChanged: (v) => setState(() {
-            clip.speed = v;
-            _clampPlayhead();
-          }),
+          onChanged: (v) {
+            setState(() {
+              clip.speed = v;
+              _clampPlayhead();
+            });
+            _syncPreviewPlayer();
+          },
           onChangeEnd: (_) {
             _recordHistory();
             _refreshExportPlan();
@@ -1198,7 +1407,10 @@ class _EditorScreenState extends State<EditorScreen> {
           min: 0,
           max: 2,
           divisions: 20,
-          onChanged: (v) => setState(() => clip.volume = v),
+          onChanged: (v) {
+            setState(() => clip.volume = v);
+            _syncPreviewPlayer();
+          },
           onChangeEnd: (_) {
             _recordHistory();
             _refreshExportPlan();
@@ -1332,36 +1544,254 @@ class _EditorScreenState extends State<EditorScreen> {
             },
           ),
         const SizedBox(height: 12),
-        Text('Background music', style: Theme.of(context).textTheme.titleSmall),
-        if (_backgroundTrack == null)
-          const Text('None — import music to mix under clip audio.')
+        const Text('Transition into this clip (export xfade)'),
+        const SizedBox(height: 6),
+        if (_selected == 0)
+          const Text('First clip has no transition — select a later clip.')
         else ...[
-          Text(_backgroundTrack!.name),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final t in TransitionType.values)
+                ChoiceChip(
+                  label: Text(t.label),
+                  selected: clip.transitionIn == t,
+                  onSelected: (_) {
+                    setState(() => clip.transitionIn = t);
+                    _recordHistory();
+                    _refreshExportPlan();
+                  },
+                ),
+            ],
+          ),
+          if (clip.transitionIn != TransitionType.none) ...[
+            Text(
+              'Transition length: '
+              '${clip.transitionDuration.toStringAsFixed(1)}s '
+              '(total timeline shrinks by the overlap)',
+            ),
+            Slider(
+              value: clip.transitionDuration.clamp(0.1, 2).toDouble(),
+              min: 0.1,
+              max: 2,
+              divisions: 19,
+              onChanged: (v) => setState(() => clip.transitionDuration = v),
+              onChangeEnd: (_) {
+                _recordHistory();
+                _refreshExportPlan();
+              },
+            ),
+          ],
+        ],
+        const SizedBox(height: 12),
+        const Text('Sticker (emoji/text, burned into export)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final preset in stickerPresets)
+              ChoiceChip(
+                label: Text(preset),
+                selected: clip.sticker == preset,
+                onSelected: (v) {
+                  setState(() => clip.sticker = v ? preset : '');
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: ValueKey('sticker-${clip.id}'),
+          initialValue: clip.sticker,
+          decoration: const InputDecoration(
+            labelText: 'Custom sticker text',
+            hintText: 'e.g. NEW!',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (v) => clip.sticker = v,
+          onFieldSubmitted: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final pos in StickerPosition.values)
+              ChoiceChip(
+                label: Text(pos.label),
+                selected: clip.stickerPosition == pos,
+                onSelected: (_) {
+                  setState(() => clip.stickerPosition = pos);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const Text(
+          'Emoji stickers need a colour-emoji system font in export; '
+          'plain text always renders.',
+        ),
+        const SizedBox(height: 12),
+        const Text('Text templates (sets the text overlay above)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final template in textTemplates)
+              ActionChip(
+                label: Text(template.label),
+                onPressed: () {
+                  setState(() => clip.textOverlay = template.text);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        if (!clip.isImage) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Freeze frame'),
+            subtitle: const Text(
+              'Holds the first frame of the trim window, silent '
+              '(background music can cover it).',
+            ),
+            value: clip.freezeFrame,
+            onChanged: (v) {
+              setState(() => clip.freezeFrame = v);
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          if (clip.freezeFrame) ...[
+            Text('Freeze length: ${clip.freezeDuration.toStringAsFixed(1)}s'),
+            Slider(
+              value: clip.freezeDuration.clamp(0.5, 10).toDouble(),
+              min: 0.5,
+              max: 10,
+              divisions: 19,
+              onChanged: (v) => setState(() {
+                clip.freezeDuration = v;
+                _clampPlayhead();
+              }),
+              onChangeEnd: (_) {
+                _recordHistory();
+                _refreshExportPlan();
+              },
+            ),
+          ],
+        ],
+        const SizedBox(height: 12),
+        const Text('Animation (basic keyframe preset, export zoompan)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final preset in AnimationPreset.values)
+              ChoiceChip(
+                label: Text(preset.label),
+                selected: clip.animation == preset,
+                onSelected: (_) {
+                  setState(() => clip.animation = preset);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const Text(
+          'Slow zoom across the whole clip. Preset only — free '
+          'keyframes are not in yet.',
+        ),
+        if (!clip.isImage && !clip.isFrozen)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Noise reduction'),
+            subtitle: const Text(
+              'FFT denoise (afftdn) on this clip\'s audio in export. '
+              'Preview has no audio playback, so it shows as a badge.',
+            ),
+            value: clip.noiseReduction,
+            onChanged: (v) {
+              setState(() => clip.noiseReduction = v);
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+        if (!clip.isImage && !clip.isFrozen) _silenceCutSection(clip),
+        const SizedBox(height: 12),
+        Text(
+          'Audio tracks (music / voice)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        if (_audioTracks.isEmpty)
+          const Text('None — import music or voice to mix over clip audio.'),
+        for (var i = 0; i < _audioTracks.length; i++) ...[
+          Row(
+            children: [
+              Icon(
+                _audioTracks[i].kind == AudioTrackKind.voice
+                    ? Icons.mic_outlined
+                    : Icons.music_note_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${_audioTracks[i].kind.label}: ${_audioTracks[i].name}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove track',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () {
+                  setState(() => _audioTracks.removeAt(i));
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+            ],
+          ),
           Text(
-            'Music volume: '
-            '${(cleanVolume(_backgroundTrack!.volume) * 100).round()}%',
+            'Volume ${(cleanVolume(_audioTracks[i].volume) * 100).round()}%'
+            ' · starts at ${_fmt(_audioTracks[i].startOffset)}s',
           ),
           Slider(
-            value: cleanVolume(_backgroundTrack!.volume),
+            value: cleanVolume(_audioTracks[i].volume),
             min: 0,
             max: 2,
             divisions: 20,
-            onChanged: (v) => setState(
-              () => _backgroundTrack = _backgroundTrack!.copyWith(volume: v),
-            ),
+            onChanged: (v) => setState(() => _audioTracks[i].volume = v),
             onChangeEnd: (_) {
               _recordHistory();
               _refreshExportPlan();
             },
           ),
-          OutlinedButton.icon(
-            onPressed: () {
-              setState(() => _backgroundTrack = null);
+          Slider(
+            value: _audioTracks[i].startOffset.clamp(0, _total + 10),
+            min: 0,
+            max: _total + 10,
+            onChanged: (v) => setState(() => _audioTracks[i].startOffset = v),
+            onChangeEnd: (_) {
               _recordHistory();
               _refreshExportPlan();
             },
-            icon: const Icon(Icons.music_off_outlined),
-            label: const Text('Remove music'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Loop to cover timeline'),
+            value: _audioTracks[i].loop,
+            onChanged: (v) {
+              setState(() => _audioTracks[i].loop = v);
+              _recordHistory();
+              _refreshExportPlan();
+            },
           ),
         ],
         const SizedBox(height: 12),
@@ -1377,6 +1807,11 @@ class _EditorScreenState extends State<EditorScreen> {
               onPressed: _importing ? null : _importMusic,
               icon: const Icon(Icons.music_note_outlined),
               label: const Text('Import music'),
+            ),
+            FilledButton.icon(
+              onPressed: _importing ? null : _importVoice,
+              icon: const Icon(Icons.mic_outlined),
+              label: const Text('Import voice'),
             ),
           ],
         ),
@@ -1394,6 +1829,141 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       ],
     );
+  }
+
+  // ---------- Silence auto-cut ----------
+  Widget _silenceCutSection(Clip clip) {
+    final suggestion = _silenceSuggestion;
+    final showSuggestion = suggestion != null && suggestion.clipId == clip.id;
+    final canDetect =
+        _silenceDetector.isAvailable &&
+        !clip.isDemo &&
+        clip.hasAudio &&
+        !_detectingSilence;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Text('Silence auto-cut', style: Theme.of(context).textTheme.titleSmall),
+        const Text(
+          'Finds silent parts with FFmpeg silencedetect '
+          '(threshold -35 dB — quiet speech below it counts as '
+          'silence) and suggests removing them. Nothing changes '
+          'until you tap Apply; undo restores the clip.',
+        ),
+        Text('Minimum silence: ${_silenceMinDuration.toStringAsFixed(1)}s'),
+        Slider(
+          value: _silenceMinDuration,
+          min: 0.3,
+          max: 2,
+          divisions: 17,
+          onChanged: (v) => setState(() => _silenceMinDuration = v),
+        ),
+        if (!_silenceDetector.isAvailable)
+          Text(_silenceDetector.statusLabel)
+        else if (clip.isDemo)
+          const Text('Demo clips have no audio file to analyse.')
+        else if (!clip.hasAudio)
+          const Text('This clip has no audio stream to analyse.'),
+        const SizedBox(height: 6),
+        FilledButton.icon(
+          onPressed: canDetect ? () => _detectSilence(clip) : null,
+          icon: const Icon(Icons.content_cut_outlined),
+          label: Text(_detectingSilence ? 'Detecting…' : 'Detect silence'),
+        ),
+        if (_silenceStatus != null) ...[
+          const SizedBox(height: 6),
+          Text(_silenceStatus!),
+        ],
+        if (showSuggestion) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Suggestion: keep ${suggestion.result.clips.length} '
+            'part(s), remove ${suggestion.result.removedParts} '
+            'silent part(s) '
+            '(~${_fmt(suggestion.result.removedSeconds)}s).',
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => _applySilenceSuggestion(clip),
+                icon: const Icon(Icons.check),
+                label: const Text('Apply silence cut'),
+              ),
+              OutlinedButton(
+                onPressed: () => setState(() {
+                  _silenceSuggestion = null;
+                  _silenceStatus = 'Suggestion dismissed — clip unchanged.';
+                }),
+                child: const Text('Dismiss'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _detectSilence(Clip clip) async {
+    setState(() {
+      _detectingSilence = true;
+      _silenceStatus = 'Running FFmpeg silencedetect…';
+      _silenceSuggestion = null;
+    });
+    try {
+      final ranges = await _silenceDetector.detect(
+        clip,
+        minDuration: _silenceMinDuration,
+      );
+      if (!mounted) return;
+      final result = applySilenceCut(
+        clip,
+        ranges,
+        existingIds: _clips.map((c) => c.id).toSet(),
+      );
+      setState(() {
+        _detectingSilence = false;
+        if (!result.changed) {
+          _silenceStatus = ranges.isEmpty
+              ? 'No silence of ${_silenceMinDuration.toStringAsFixed(1)}s '
+                    'or longer found at -35 dB. Clip unchanged.'
+              : 'Silence found, but removing it would leave nothing '
+                    'usable (or only the padding). Clip unchanged.';
+        } else {
+          _silenceSuggestion = (clipId: clip.id, result: result);
+          _silenceStatus =
+              'Found ${ranges.length} silent range(s). Review the '
+              'suggestion below — nothing is cut yet.';
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _detectingSilence = false;
+        _silenceStatus = 'Silence detection failed: $error';
+      });
+    }
+  }
+
+  void _applySilenceSuggestion(Clip clip) {
+    final suggestion = _silenceSuggestion;
+    if (suggestion == null || suggestion.clipId != clip.id) return;
+    final index = _clips.indexWhere((c) => c.id == clip.id);
+    if (index < 0) return;
+    setState(() {
+      _clips.replaceRange(index, index + 1, suggestion.result.clips);
+      _selected = index;
+      _silenceSuggestion = null;
+      _silenceStatus =
+          'Silence cut applied: ${suggestion.result.clips.length} '
+          'clip(s), ~${_fmt(suggestion.result.removedSeconds)}s '
+          'removed. Undo restores the original.';
+      _clampPlayhead();
+    });
+    _recordHistory();
+    _refreshExportPlan();
   }
 
   Widget _captionsPanel() {
@@ -1457,6 +2027,28 @@ class _EditorScreenState extends State<EditorScreen> {
               }),
             ),
           ),
+        const SizedBox(height: 12),
+        const Text('Caption style (preview + burn-in)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final style in CaptionStylePreset.values)
+              ChoiceChip(
+                label: Text(style.label),
+                selected: _captionStyle == style,
+                onSelected: (_) {
+                  setState(() => _captionStyle = style);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const Text(
+          'Size / colour / position preset. Burn-in uses the same '
+          'style in the subtitles filter (system font).',
+        ),
         const SizedBox(height: 12),
         Text('SRT preview', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
@@ -2100,9 +2692,14 @@ class _EditorScreenState extends State<EditorScreen> {
         );
         return;
       }
+      final karaoke =
+          _captionStyle == CaptionStylePreset.karaoke ||
+          _cues.any((c) => c.words.isNotEmpty);
       burnInSrtPath = await writeTempTextFile(
-        'mm-cut-captions.srt',
-        widget.core.captionsToSrt(_cues),
+        karaoke ? 'mm-cut-captions.ass' : 'mm-cut-captions.srt',
+        karaoke
+            ? widget.core.captionsToAss(_cues, _captionStyle)
+            : widget.core.captionsToSrt(_cues),
       );
       if (burnInSrtPath == null) {
         _snack(
@@ -2200,8 +2797,8 @@ class _EditorScreenState extends State<EditorScreen> {
             _cues.isEmpty
                 ? 'No caption cues yet — add or generate captions first.'
                 : '${_cues.length} cues burned in with the subtitles '
-                      'filter (system font; Burmese glyphs depend on '
-                      'installed fonts).',
+                      'filter, ${_captionStyle.label} style (system '
+                      'font; Burmese glyphs depend on installed fonts).',
           ),
           value: _burnCaptions,
           onChanged: (v) {

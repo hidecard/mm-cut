@@ -160,8 +160,8 @@ class PreviewFrame extends StatelessWidget {
                   CaptionPosition.top => null,
                 },
                 child: captionStyle.position == CaptionPosition.center
-                    ? Center(child: _captionBox())
-                    : _captionBox(),
+                    ? Center(child: _captionBox(context))
+                    : _captionBox(context),
               ),
           ],
         ),
@@ -169,7 +169,10 @@ class PreviewFrame extends StatelessWidget {
     );
   }
 
-  Widget _captionBox() {
+  Widget _captionBox(BuildContext context) {
+    // Scale caption down on narrow phones so it does not cover
+    // most of the (small) preview frame.
+    final scale = (MediaQuery.sizeOf(context).width / 430).clamp(0.6, 1.0);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -184,7 +187,7 @@ class PreviewFrame extends StatelessWidget {
         textAlign: TextAlign.center,
         style: TextStyle(
           color: Color(captionStyle.previewColorArgb),
-          fontSize: captionStyle.previewFontSize,
+          fontSize: captionStyle.previewFontSize * scale,
           fontWeight: captionStyle.previewBold
               ? FontWeight.w800
               : FontWeight.w600,

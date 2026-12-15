@@ -67,7 +67,9 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
   editable word-timed captions
 - AI background removal on-device: MediaPipe / ONNX matting, replace with
   color / image / blur
-- AI voice on-device: offline Burmese TTS (sherpa-onnx)
+- AI voice on-device: offline Burmese TTS — Nara Mini v1 Shoon voice
+  (Apache-2.0) pinned + installable; synthesis lands with the ONNX
+  sidecar packaging step
 - Bundled FFmpeg export execution (plan generation already works)
 - Thumbnails + waveform, photo/audio import, MKV/WebM/MP3 probing
 - Web wasm build of the Rust core (web uses the Dart fallback today)
@@ -136,6 +138,7 @@ see the release notes for exactly what is and is not included.
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Arkar Yan.
 
 AI model licenses differ per model (e.g. Whisper MIT, MediaPipe/MODNet
-Apache-2.0, Meta MMS-TTS CC BY-NC non-commercial) — see
+Apache-2.0 incl. Nara Mini v1 with attribution, Meta MMS-TTS
+CC BY-NC non-commercial) — see
 [docs/ai-models.md](docs/ai-models.md) before redistributing a build with
 models bundled.

@@ -4,7 +4,31 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.5 in preparation
+## [Unreleased] — 0.1.6 in preparation
+
+### Added
+
+- Nara Mini v1 Burmese voice pinned and installable: Shoon voice
+  package `nara-mini-1-shoon.nara` (Kokoro-based ONNX, Apache-2.0)
+  from the official Hugging Face repo, verified firsthand
+  2026-12-15 — 173,121,142 bytes, SHA-256
+  `e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4`
+  matching upstream SHA256SUMS, LICENSE/NOTICE read (attribution to
+  Nara contributors / Kokoro / VoxCPM2 must be preserved). The other
+  three Nara voices are catalogued unpinned until each is verified;
+  Meta MMS-TTS stays CC BY-NC non-commercial, never the default. No
+  official Burmese Piper voice exists (checked).
+- AI-voice groundwork: Burmese text normalization, sentence
+  splitting, TTS runner abstraction (process-backed + honest
+  unavailable), voice-WAV → timeline clip with probed duration, and
+  a text + voice-picker panel gated on model installed + runner
+  available with the exact blocker shown. No cloud TTS endpoint is
+  used. Synthesis smoke test was **not** run — no ONNX TTS runner in
+  the dev VM — and the sidecar is not bundled yet, so in-app
+  synthesis stays honestly disabled until packaging.
+- Version aligned at 0.1.6 (app + Rust crate).
+
+## [0.1.5] — in preparation (previous unreleased)
 
 ### Added
 

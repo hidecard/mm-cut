@@ -33,11 +33,16 @@ possible); AI panels never fake a result.
 - [x] Model manager core: download-once state machine, SHA-256 verify
       (pure Dart + pure Rust, known-answer tested), cache layout, delete,
       progress + failure reporting; AI panels show real manager state
-- [ ] Pin each model's real download URL + SHA-256 + size in the catalog
-      (install buttons stay disabled until then — never fake a source)
+- [x] Pin Whisper base download URL + SHA-256 + size (verified firsthand
+      2026-12-15; other models stay disabled until pinned — never fake a
+      source)
 
 ## Stage 3 — Auto captions (on-device)
 
+- [x] Pipeline groundwork: 16 kHz WAV extraction plan, whisper runner
+      abstraction, JSON → cue parsing, language picker, gated Generate
+      button; whisper.cpp smoke transcription verified in dev VM
+- [ ] Bundle whisper sidecar binary per platform + in-app transcription
 - [ ] Whisper / sherpa-onnx inference in the Rust core
 - [ ] Burmese + English, word-level timing, editable cues, caption styles
 - [ ] Model choice: base (fast) vs small (better Burmese); honest accuracy

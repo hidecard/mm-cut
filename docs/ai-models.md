@@ -22,7 +22,7 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 | Feature | Model | Size | License | Notes |
 |---|---|---|---|---|
-| Auto captions | Whisper base (multilingual) | ~80 MB | MIT | Fast; Burmese + English |
+| Auto captions | Whisper base (multilingual) | 147,951,465 B | MIT | **Pinned** (below); Burmese + English |
 | Auto captions | Whisper small | ~250 MB | MIT | Better Burmese accuracy, slower on phones |
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
@@ -51,7 +51,17 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 - Offline Burmese TTS will sound less natural than cloud neural voices.
   That is the trade for free + offline + no API, and the UI says so.
 
-## Download / cache (manager core landed, sources not yet pinned)
+## Pinned models (verified firsthand)
+
+| Model | Source | Size | SHA-256 | License | Verified |
+|---|---|---|---|---|---|
+| Whisper base `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin | 147,951,465 B | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; whisper.cpp built from source in the dev VM transcribed its JFK sample correctly with this exact file (English; Burmese speech not yet smoke-tested) |
+
+Attribution: OpenAI Whisper (MIT), ggml conversion by whisper.cpp
+(ggerganov). The model file is downloaded by the user through the
+model manager; it is never committed to this repo.
+
+## Download / cache (manager core landed, Whisper base pinned)
 
 - Model manager core is implemented and tested on both sides
   (`lib/core/model_manager.dart`, `rust_core/src/models.rs`): state machine
@@ -62,9 +72,16 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **No catalog entry is installable yet**: each model's real download URL,
-  SHA-256 and exact size must be pinned from a verified source first.
-  Until then the AI panels show the reason and keep install disabled.
+- **Whisper base is installable** (pinned above); every other entry
+  still needs its real download URL, SHA-256 and exact size pinned
+  from a verified source first. Until then those panels show the
+  reason and keep install disabled.
+- Auto-caption pipeline groundwork is in (`lib/core/auto_caption.dart`,
+  `rust_core/src/auto_caption.rs`): FFmpeg 16 kHz mono WAV extraction
+  plan, whisper.cpp runner abstraction, JSON → cue parsing, language
+  picker, Generate gated on model installed + runner available. The
+  whisper sidecar binary is **not bundled yet**, so in-app
+  transcription stays honestly disabled until packaging lands.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

@@ -1,10 +1,11 @@
-//! Surface intended for flutter_rust_bridge (stage 2).
+//! flutter_rust_bridge surface (stage 2).
 //!
-//! These plain functions are what the bridge will expose to Dart. They are
-//! deliberately simple (owned values, no lifetimes) so code generation is
-//! straightforward. Until the bridge is wired, the Dart UI uses a local
-//! implementation of the same logic (`lib/core/core_service.dart`) — the
-//! bridge is NOT connected yet, and the README says so.
+//! These plain functions are exposed to Dart through the generated
+//! bindings in `lib/src/rust/`; the cargokit plugin in `rust_builder/`
+//! compiles/links this crate in native platform builds. When the native
+//! library is absent (web/tests), Dart falls back to a local
+//! implementation of the same logic (`lib/core/core_service.dart`) via
+//! `BridgeCoreService` — see README for the honest per-platform status.
 
 use crate::ai::{ai_jobs, AiJobDescriptor};
 use crate::caption::{captions_to_srt, CaptionCue};
@@ -58,7 +59,7 @@ mod tests {
 
     #[test]
     fn api_surface_works() {
-        assert_eq!(core_version(), "0.1.0");
+        assert_eq!(core_version(), "0.1.2");
         let clips = vec![Clip::new("a", "A", "demo://a", 10.0)];
         assert_eq!(total_duration(clips.clone()), 10.0);
         assert_eq!(split_at(clips, 4.0).len(), 2);

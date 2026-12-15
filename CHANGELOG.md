@@ -4,6 +4,19 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.32] — 2026-12-15
+
+### Fixed
+
+- Phone (v0.1.31 test): model download worked, but auto captions
+  failed with CANNOT LINK EXECUTABLE (whisper dynamic libs),
+  export failed (relative output path, unwritable cwd on
+  Android), and AI voice could not find its model (relative
+  model path). Whisper Android build is now fully static
+  (GGML_STATIC + static STL) with a CI NEEDED-libs check;
+  export/voice/model paths are absolute app directories;
+  FFmpeg error messages show the stderr tail, not the banner.
+
 ## [0.1.31] — 2026-12-15
 
 ### Fixed

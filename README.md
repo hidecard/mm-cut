@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.1.28 in preparation — editor + Rust core +
+> **Status: v0.1.29 in preparation — editor + Rust core +
 > native bridge + real media import + FFmpeg export.** The timeline editor,
 > caption editing, cargokit native linking of the Rust core
 > (Android/iOS/Linux/macOS/Windows), MP4/MOV/WAV import with real

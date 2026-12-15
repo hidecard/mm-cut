@@ -4,7 +4,22 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.28 in preparation
+## [Unreleased] — 0.1.29 in preparation
+
+### Changed
+
+- UI/UX polish: dark professional editor theme by default
+  (near-black stage, teal accent) with light mode via top-bar
+  toggle; prominent Export button; phone bottom tool bar and
+  desktop side rail (Edit / Captions / Auto Caption / AI Remove /
+  AI Voice / Export) replacing tool chips; panel headers with
+  Burmese hints; timeline time ruler, Video track label, playhead
+  line, Add clip button and clearer selected clip; pill play
+  controls; friendly Burmese+English empty states; 44px touch
+  targets. All existing functionality kept, no fake features.
+- Version aligned at 0.1.29.
+
+## [0.1.28] — 2026-12-15
 
 ### Added
 

@@ -61,8 +61,9 @@ class FakeRustAdapter implements RustBridgeAdapter {
   Future<List<String>> makeExportPlan(
     List<Clip> clips,
     ExportSettings settings,
-    String outputPath,
-  ) async {
+    String outputPath, {
+    String? burnInSrtPath,
+  }) async {
     _record('makeExportPlan');
     return ['rust-ffmpeg', outputPath];
   }

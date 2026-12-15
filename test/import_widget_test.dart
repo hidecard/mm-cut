@@ -3,14 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_cut/core/media_import.dart';
 import 'package:mm_cut/ui/editor_screen.dart';
 
-class FakePicker implements MediaPicker {
+class FakePicker extends MediaPicker {
   FakePicker(this.source);
   final MediaSource? source;
   @override
   Future<MediaSource?> pickVideo() async => source;
 }
 
-class FakeProbe implements MediaProbe {
+class FakeProbe extends MediaProbe {
   FakeProbe(this.duration);
   final double? duration;
   @override

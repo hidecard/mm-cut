@@ -123,7 +123,7 @@ void main() {
           voice: NaraVoice.shoon,
           text: 'မင်္ဂလာပါ',
         ),
-        contains('not bundled yet'),
+        contains('not found'),
       );
     });
   });

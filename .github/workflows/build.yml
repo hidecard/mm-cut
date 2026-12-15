@@ -75,6 +75,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Android sidecars are NOT bundled yet: exec'ing bundled binaries
+  # needs the jniLibs route (binaries renamed lib*.so, extracted to
+  # nativeLibraryDir, locator pointed there) plus NDK cross-builds of
+  # whisper.cpp/ort and on-device SELinux exec verification. Until
+  # that lands, Android AI panels show the honest not-found reason.
   build-android:
     name: Build Android APK
     if: startsWith(github.ref, 'refs/tags/v')
@@ -107,8 +112,10 @@ jobs:
 
   build-windows:
     name: Build Windows
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    # always(): bundle sidecars when their jobs succeeded, but still
+    # ship the desktop package if a sidecar job failed.
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success'
+    needs: [test, build-sidecars, build-onnx-runner]
     # Pinned: on windows-latest the v0.1.0 tag run failed in CMake with
     # generator "Visual Studio 16 2019" / "could not find any instance of
     # Visual Studio" — Flutter 3.35.7 does not recognise the Visual Studio
@@ -129,6 +136,30 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
+      # Bundle sidecars into the package: <exeDir>/sidecars/ is where
+      # the in-app locator looks, so no separate download is needed.
+      # Separate sidecar zips are still attached to the release.
+      - name: Download sidecar artifacts (windows)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mm-cut-{sidecars,onnx}-windows
+          path: sidecar-dl
+          merge-multiple: true
+      - name: Stage bundled sidecars (windows)
+        shell: pwsh
+        run: |
+          $dest = 'build/windows/x64/runner/Release/sidecars'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          foreach ($zip in @('sidecar-dl/mm-cut-sidecars-windows.zip','sidecar-dl/mm-cut-onnx-windows.zip')) {
+            if (Test-Path $zip) {
+              Expand-Archive -Path $zip -DestinationPath sidecar-unzip -Force
+              Copy-Item -Path 'sidecar-unzip/sidecars/*' -Destination $dest -Force
+            } else {
+              Write-Warning "sidecar artifact missing: $zip (package ships without it)"
+            }
+          }
+          Get-ChildItem $dest
       # Portable zip: mm_cut.exe plus the DLLs/data folder Flutter
       # needs next to it — the .exe alone will not run.
       - name: Zip Windows build (portable, exe + DLLs + data)
@@ -198,8 +229,8 @@ jobs:
 
   build-linux:
     name: Build Linux
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success'
+    needs: [test, build-sidecars, build-onnx-runner]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -207,7 +238,7 @@ jobs:
       - name: Install Linux desktop deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev unzip
       # Cargokit compiles rust_core during the platform build; it needs
       # a Rust toolchain (rustup) on PATH. Android targets are added by
       # cargokit's build tool via rustup.
@@ -219,6 +250,30 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build linux --release
+      # Bundle sidecars into bundle/sidecars/ (<exeDir>/sidecars/ is
+      # where the locator looks) so tar.gz and .deb work standalone.
+      - name: Download sidecar artifacts (linux)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mm-cut-{sidecars,onnx}-linux
+          path: sidecar-dl
+          merge-multiple: true
+      - name: Stage bundled sidecars (linux)
+        run: |
+          set -euo pipefail
+          dest=build/linux/x64/release/bundle/sidecars
+          mkdir -p "$dest"
+          for zip in sidecar-dl/mm-cut-sidecars-linux.zip sidecar-dl/mm-cut-onnx-linux.zip; do
+            if [ -f "$zip" ]; then
+              unzip -o -q "$zip" -d sidecar-unzip
+              cp -a sidecar-unzip/sidecars/. "$dest/"
+            else
+              echo "::warning::sidecar artifact missing: $zip (package ships without it)"
+            fi
+          done
+          chmod +x "$dest"/* 2>/dev/null || true
+          ls -la "$dest"
       - name: Tar Linux build
         run: tar -czf mm-cut-linux.tar.gz -C build/linux/x64/release/bundle .
       # .deb package: bundle under /usr/lib/mm-cut, /usr/bin wrapper,
@@ -283,8 +338,8 @@ jobs:
 
   build-macos:
     name: Build macOS
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success'
+    needs: [test, build-sidecars, build-onnx-runner]
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -302,6 +357,32 @@ jobs:
       # Cargokit builds rust_core via the podspec script phase.
       # Unsigned build (no Developer ID yet): users right-click > Open.
       - run: flutter build macos --release
+      # Bundle sidecars into Contents/MacOS/sidecars/ (the locator's
+      # <exeDir>/sidecars/). App is unsigned, so adding files after
+      # the build breaks no seal that exists yet; once Developer ID
+      # signing lands, sidecars must be signed before packaging.
+      - name: Download sidecar artifacts (macos)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mm-cut-{sidecars,onnx}-macos
+          path: sidecar-dl
+          merge-multiple: true
+      - name: Stage bundled sidecars (macos)
+        run: |
+          set -euo pipefail
+          dest=build/macos/Build/Products/Release/mm_cut.app/Contents/MacOS/sidecars
+          mkdir -p "$dest"
+          for zip in sidecar-dl/mm-cut-sidecars-macos.zip sidecar-dl/mm-cut-onnx-macos.zip; do
+            if [ -f "$zip" ]; then
+              unzip -o -q "$zip" -d sidecar-unzip
+              cp -a sidecar-unzip/sidecars/. "$dest/"
+            else
+              echo "::warning::sidecar artifact missing: $zip (package ships without it)"
+            fi
+          done
+          chmod +x "$dest"/* 2>/dev/null || true
+          ls -la "$dest"
       - name: Zip macOS build
         run: |
           cd build/macos/Build/Products/Release
@@ -386,7 +467,7 @@ jobs:
           retention-days: 30
 
   build-onnx-runner:
-    name: Build ONNX matting sidecar (${{ matrix.os_label }})
+    name: Build ONNX sidecars (${{ matrix.os_label }})
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ${{ matrix.runner }}
@@ -408,18 +489,20 @@ jobs:
       # (ort =2.0.0-rc.15 pinned in the crate). Default test job
       # runs without the feature but not --offline: cargo still has
       # to resolve the optional ort dependency from the index.
-      - name: Build mm-cut-matting (ort feature)
+      - name: Build mm-cut-matting + mm-cut-tts (ort feature)
         working-directory: tools/mm-cut-onnx-runner
-        run: cargo build --release --features ort --bin mm-cut-matting
+        run: cargo build --release --features ort --bin mm-cut-matting --bin mm-cut-tts
       - name: Package sidecars folder
         shell: bash
         run: |
           mkdir -p sidecars
-          if [ -f tools/mm-cut-onnx-runner/target/release/mm-cut-matting.exe ]; then
-            cp tools/mm-cut-onnx-runner/target/release/mm-cut-matting.exe sidecars/
-          else
-            cp tools/mm-cut-onnx-runner/target/release/mm-cut-matting sidecars/
-          fi
+          for bin in mm-cut-matting mm-cut-tts; do
+            if [ -f "tools/mm-cut-onnx-runner/target/release/${bin}.exe" ]; then
+              cp "tools/mm-cut-onnx-runner/target/release/${bin}.exe" sidecars/
+            else
+              cp "tools/mm-cut-onnx-runner/target/release/${bin}" sidecars/
+            fi
+          done
           # Any ONNX Runtime shared library the build produced must
           # ship next to the binary.
           find tools/mm-cut-onnx-runner/target/release -maxdepth 1 \

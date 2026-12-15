@@ -1,0 +1,54 @@
+# Roadmap
+
+Principle at every stage: **free, no API, on-device, no watermark.**
+Each stage ships only when verified (tests + real-device check where
+possible); AI panels never fake a result.
+
+## Stage 1 — Editor shell + Rust core (v0.1.0)
+
+- [x] Flutter editor UI: preview, aspect presets, timeline
+      (trim/split/delete/reorder), caption cue editor + SRT preview
+- [x] AI tool panels with honest model status; export panel + plan
+- [x] Rust core: timeline, captions/SRT, export plan, AI jobs, model catalog
+- [x] Dart core interfaces mirroring Rust; unit + widget tests both sides
+- [x] Docs, README (EN + Burmese), MIT license, CI, release prep
+
+## Stage 2 — Native wiring + real media
+
+- [ ] flutter_rust_bridge: UI calls the Rust core natively on all platforms
+- [ ] Import real video/photo/audio; thumbnails + waveform
+- [ ] Bundled FFmpeg export execution with progress (plan already generated)
+- [ ] Project save/load (JSON), undo/redo
+- [ ] Model manager: download-once, SHA-256 verify, cache, delete
+
+## Stage 3 — Auto captions (on-device)
+
+- [ ] Whisper / sherpa-onnx inference in the Rust core
+- [ ] Burmese + English, word-level timing, editable cues, caption styles
+- [ ] Model choice: base (fast) vs small (better Burmese); honest accuracy
+      notes in-app
+
+## Stage 4 — AI background removal (on-device)
+
+- [ ] MediaPipe selfie segmentation for live preview
+- [ ] ONNX matting (e.g. MODNet) for quality export
+- [ ] Replace with color / image / blur; edge feathering
+
+## Stage 5 — AI voice (on-device, Burmese first)
+
+- [ ] Offline Burmese TTS via sherpa-onnx with an Apache/MIT-licensed voice
+      for public builds (MMS-TTS is CC BY-NC — personal testing only)
+- [ ] Text → voice-over track on the timeline; speed/pitch controls
+- [ ] English voices
+
+## Stage 6 — Editor depth
+
+- [ ] Silence auto-cut, noise reduction (on-device)
+- [ ] Transitions, filters, text templates, stickers, keyframes (basic)
+- [ ] Multi-track audio, music library (royalty-free, bundled/offline)
+
+## Stage 7 — Platform releases
+
+- [ ] Android (APK/AAB), Windows installer, Linux AppImage/tarball
+- [ ] macOS + iOS (signing/notarization), web lite
+- [ ] GitHub Releases with SHA256SUMS for every artifact

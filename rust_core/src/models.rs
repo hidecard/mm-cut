@@ -128,14 +128,21 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
             147_951_465,
         ),
-        spec(
+        // Pinned 2026-12-15 from the official whisper.cpp model host and
+        // verified firsthand: 487,601,967 bytes, ggml magic, SHA-256
+        // below, HF repo card license MIT. Optional Burmese upgrade;
+        // base stays default. See docs/ai-models.md.
+        pinned_spec(
             "whisper-small",
             AiJobKind::AutoCaption,
             "Whisper small (better Burmese accuracy, slower)",
             "ggml-small.bin",
-            250,
+            488,
             "MIT",
             true,
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+            "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+            487_601_967,
         ),
         // Pinned 2026-12-15 from the rembg release host and verified
         // firsthand: 4,574,861 bytes, ONNX protobuf header, SHA-256
@@ -506,6 +513,21 @@ mod tests {
     }
 
     #[test]
+    fn whisper_small_is_pinned_and_installable() {
+        // Verified firsthand 2026-12-15 (download + hash + license).
+        let small = model_catalog()
+            .into_iter()
+            .find(|m| m.id == "whisper-small")
+            .unwrap();
+        assert!(small.installable());
+        assert_eq!(small.size_bytes, Some(487_601_967));
+        assert_eq!(
+            small.sha256,
+            Some("1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b")
+        );
+    }
+
+    #[test]
     fn u2netp_is_pinned_and_installable() {
         // Verified firsthand 2026-12-15 (download + hash + licenses).
         let m = model_catalog()
@@ -533,6 +555,7 @@ mod tests {
                 !matches!(
                     m.id,
                     "whisper-base"
+                        | "whisper-small"
                         | "u2netp"
                         | "nara-mini-shoon"
                         | "nara-mini-thazin"
@@ -543,11 +566,13 @@ mod tests {
             .all(|m| !m.installable()));
         let mut manager = ModelManager::default();
         assert_eq!(
-            manager.begin_install("whisper-small"),
-            Err(ModelError::NotInstallable("whisper-small".to_string()))
+            manager.begin_install("mediapipe-selfie-segmenter"),
+            Err(ModelError::NotInstallable(
+                "mediapipe-selfie-segmenter".to_string(),
+            ))
         );
         assert_eq!(
-            manager.state_of("whisper-small").unwrap(),
+            manager.state_of("mediapipe-selfie-segmenter").unwrap(),
             ModelState::NotInstalled
         );
     }

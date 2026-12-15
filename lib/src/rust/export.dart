@@ -23,6 +23,10 @@ class ExportSettings {
   final String backgroundTrackPath;
   final double backgroundTrackVolume;
 
+  /// Caption style preset name:
+  /// classic|largeYellow|topWhite|centerCyan.
+  final String captionStyle;
+
   const ExportSettings({
     required this.width,
     required this.height,
@@ -32,6 +36,7 @@ class ExportSettings {
     required this.burnInSrtPath,
     required this.backgroundTrackPath,
     required this.backgroundTrackVolume,
+    required this.captionStyle,
   });
 
   @override
@@ -43,7 +48,8 @@ class ExportSettings {
       fitMode.hashCode ^
       burnInSrtPath.hashCode ^
       backgroundTrackPath.hashCode ^
-      backgroundTrackVolume.hashCode;
+      backgroundTrackVolume.hashCode ^
+      captionStyle.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -57,5 +63,6 @@ class ExportSettings {
           fitMode == other.fitMode &&
           burnInSrtPath == other.burnInSrtPath &&
           backgroundTrackPath == other.backgroundTrackPath &&
-          backgroundTrackVolume == other.backgroundTrackVolume;
+          backgroundTrackVolume == other.backgroundTrackVolume &&
+          captionStyle == other.captionStyle;
 }

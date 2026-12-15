@@ -48,6 +48,26 @@ class Clip {
   /// Play trim window backwards (reverse/areverse).
   final bool reversed;
 
+  /// Transition from previous clip: none|fade|dissolve|slide.
+  final String transitionIn;
+  final double transitionDuration;
+
+  /// Emoji/text sticker burned into export (empty = none).
+  final String sticker;
+
+  /// topRight|topLeft|bottomRight|center.
+  final String stickerPosition;
+
+  /// Freeze first frame for freeze_duration seconds (silent).
+  final bool freezeFrame;
+  final double freezeDuration;
+
+  /// Denoise audio in export (FFmpeg `afftdn`).
+  final bool noiseReduction;
+
+  /// Animation preset: none|zoomIn|zoomOut (export `zoompan`).
+  final String animation;
+
   const Clip({
     required this.id,
     required this.name,
@@ -68,6 +88,14 @@ class Clip {
     required this.flipH,
     required this.flipV,
     required this.reversed,
+    required this.transitionIn,
+    required this.transitionDuration,
+    required this.sticker,
+    required this.stickerPosition,
+    required this.freezeFrame,
+    required this.freezeDuration,
+    required this.noiseReduction,
+    required this.animation,
   });
 
   @override
@@ -90,7 +118,15 @@ class Clip {
       rotationDeg.hashCode ^
       flipH.hashCode ^
       flipV.hashCode ^
-      reversed.hashCode;
+      reversed.hashCode ^
+      transitionIn.hashCode ^
+      transitionDuration.hashCode ^
+      sticker.hashCode ^
+      stickerPosition.hashCode ^
+      freezeFrame.hashCode ^
+      freezeDuration.hashCode ^
+      noiseReduction.hashCode ^
+      animation.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -115,5 +151,13 @@ class Clip {
           rotationDeg == other.rotationDeg &&
           flipH == other.flipH &&
           flipV == other.flipV &&
-          reversed == other.reversed;
+          reversed == other.reversed &&
+          transitionIn == other.transitionIn &&
+          transitionDuration == other.transitionDuration &&
+          sticker == other.sticker &&
+          stickerPosition == other.stickerPosition &&
+          freezeFrame == other.freezeFrame &&
+          freezeDuration == other.freezeDuration &&
+          noiseReduction == other.noiseReduction &&
+          animation == other.animation;
 }

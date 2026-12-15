@@ -405,8 +405,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Clip dco_decode_clip(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
     return Clip(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -427,6 +427,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       flipH: dco_decode_bool(arr[16]),
       flipV: dco_decode_bool(arr[17]),
       reversed: dco_decode_bool(arr[18]),
+      transitionIn: dco_decode_String(arr[19]),
+      transitionDuration: dco_decode_f_64(arr[20]),
+      sticker: dco_decode_String(arr[21]),
+      stickerPosition: dco_decode_String(arr[22]),
+      freezeFrame: dco_decode_bool(arr[23]),
+      freezeDuration: dco_decode_f_64(arr[24]),
+      noiseReduction: dco_decode_bool(arr[25]),
+      animation: dco_decode_String(arr[26]),
     );
   }
 
@@ -434,8 +442,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExportSettings dco_decode_export_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return ExportSettings(
       width: dco_decode_u_32(arr[0]),
       height: dco_decode_u_32(arr[1]),
@@ -445,6 +453,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       burnInSrtPath: dco_decode_String(arr[5]),
       backgroundTrackPath: dco_decode_String(arr[6]),
       backgroundTrackVolume: dco_decode_f_64(arr[7]),
+      captionStyle: dco_decode_String(arr[8]),
     );
   }
 
@@ -619,6 +628,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_flipH = sse_decode_bool(deserializer);
     var var_flipV = sse_decode_bool(deserializer);
     var var_reversed = sse_decode_bool(deserializer);
+    var var_transitionIn = sse_decode_String(deserializer);
+    var var_transitionDuration = sse_decode_f_64(deserializer);
+    var var_sticker = sse_decode_String(deserializer);
+    var var_stickerPosition = sse_decode_String(deserializer);
+    var var_freezeFrame = sse_decode_bool(deserializer);
+    var var_freezeDuration = sse_decode_f_64(deserializer);
+    var var_noiseReduction = sse_decode_bool(deserializer);
+    var var_animation = sse_decode_String(deserializer);
     return Clip(
       id: var_id,
       name: var_name,
@@ -639,6 +656,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       flipH: var_flipH,
       flipV: var_flipV,
       reversed: var_reversed,
+      transitionIn: var_transitionIn,
+      transitionDuration: var_transitionDuration,
+      sticker: var_sticker,
+      stickerPosition: var_stickerPosition,
+      freezeFrame: var_freezeFrame,
+      freezeDuration: var_freezeDuration,
+      noiseReduction: var_noiseReduction,
+      animation: var_animation,
     );
   }
 
@@ -653,6 +678,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_burnInSrtPath = sse_decode_String(deserializer);
     var var_backgroundTrackPath = sse_decode_String(deserializer);
     var var_backgroundTrackVolume = sse_decode_f_64(deserializer);
+    var var_captionStyle = sse_decode_String(deserializer);
     return ExportSettings(
       width: var_width,
       height: var_height,
@@ -662,6 +688,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       burnInSrtPath: var_burnInSrtPath,
       backgroundTrackPath: var_backgroundTrackPath,
       backgroundTrackVolume: var_backgroundTrackVolume,
+      captionStyle: var_captionStyle,
     );
   }
 
@@ -854,6 +881,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.flipH, serializer);
     sse_encode_bool(self.flipV, serializer);
     sse_encode_bool(self.reversed, serializer);
+    sse_encode_String(self.transitionIn, serializer);
+    sse_encode_f_64(self.transitionDuration, serializer);
+    sse_encode_String(self.sticker, serializer);
+    sse_encode_String(self.stickerPosition, serializer);
+    sse_encode_bool(self.freezeFrame, serializer);
+    sse_encode_f_64(self.freezeDuration, serializer);
+    sse_encode_bool(self.noiseReduction, serializer);
+    sse_encode_String(self.animation, serializer);
   }
 
   @protected
@@ -870,6 +905,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.burnInSrtPath, serializer);
     sse_encode_String(self.backgroundTrackPath, serializer);
     sse_encode_f_64(self.backgroundTrackVolume, serializer);
+    sse_encode_String(self.captionStyle, serializer);
   }
 
   @protected

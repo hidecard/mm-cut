@@ -207,6 +207,11 @@ class ProcessWhisperRunner implements WhisperRunner {
   final String tempWavPath;
   final String tempOutputBasePath;
 
+  ProcessHandle? _running;
+
+  /// Kill the running whisper-cli process, if any.
+  void cancel() => _running?.kill();
+
   @override
   bool get isAvailable => executable.isNotEmpty;
 
@@ -233,10 +238,12 @@ class ProcessWhisperRunner implements WhisperRunner {
         language: language,
       ),
     );
+    _running = handle;
     final stderr = StringBuffer();
     final stderrDone = handle.stderrLines.listen(stderr.write).asFuture<void>();
     final stdoutDone = handle.stdoutLines.drain<void>();
     final exit = await handle.exitCode;
+    _running = null;
     await Future.wait([stderrDone, stdoutDone]);
     if (exit != 0) {
       throw StateError(

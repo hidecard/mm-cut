@@ -223,6 +223,11 @@ class ProcessMattingRunner implements MattingRunner {
   final String executable;
   final ProcessStarter starter;
 
+  ProcessHandle? _running;
+
+  /// Kill the running sidecar process, if any.
+  void cancel() => _running?.kill();
+
   @override
   bool get isAvailable => executable.isNotEmpty;
 
@@ -248,10 +253,12 @@ class ProcessMattingRunner implements MattingRunner {
         outputDir: outputDir,
       ),
     );
+    _running = handle;
     final stderr = StringBuffer();
     final stderrDone = handle.stderrLines.listen(stderr.write).asFuture<void>();
     final stdoutDone = handle.stdoutLines.drain<void>();
     final exit = await handle.exitCode;
+    _running = null;
     await Future.wait([stderrDone, stdoutDone]);
     if (exit != 0) {
       throw StateError(

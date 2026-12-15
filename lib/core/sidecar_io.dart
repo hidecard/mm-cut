@@ -11,6 +11,7 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'ai_jobs.dart';
 import 'ai_voice.dart';
 import 'auto_caption.dart';
 import 'background_remove.dart';
@@ -193,4 +194,53 @@ class FfmpegThumbnailProvider implements ClipThumbnailProvider {
       return null;
     }
   }
+}
+
+Future<void> _ensureDirIo(String path) =>
+    Directory(path).create(recursive: true).then((_) {});
+
+Future<int> _fileSizeIo(String path) async {
+  final file = File(path);
+  return await file.exists() ? file.length() : 0;
+}
+
+/// Background-removal job: located FFmpeg + located matting sidecar,
+/// scratch/output under the system temp dir. Missing pieces stay
+/// honest blockers on the job, never faked.
+BackgroundRemoveJob createBackgroundRemoveJob(
+  SidecarLocator locator, {
+  ProcessStarter starter = ioProcessStarter,
+  MattingRunner? matting,
+  String? baseDirPath,
+}) {
+  final base = baseDirPath ?? Directory.systemTemp.path;
+  return BackgroundRemoveJob(
+    ffmpegPath: locator.locate(SidecarTool.ffmpeg),
+    starter: starter,
+    matting: matting ?? createMattingRunner(locator, starter: starter),
+    workDir: '$base/mm-cut-bg-work',
+    outputDir: '$base/mm-cut-output',
+    ensureDir: _ensureDirIo,
+    fileSize: _fileSizeIo,
+    ffmpegMissingMessage: sidecarNotFoundMessage(SidecarTool.ffmpeg),
+  );
+}
+
+/// Auto-caption job: located FFmpeg extraction + located whisper-cli.
+AutoCaptionJob createAutoCaptionJob(
+  SidecarLocator locator, {
+  ProcessStarter starter = ioProcessStarter,
+  WhisperRunner? whisper,
+  String? baseDirPath,
+}) {
+  final base = baseDirPath ?? Directory.systemTemp.path;
+  return AutoCaptionJob(
+    ffmpegPath: locator.locate(SidecarTool.ffmpeg),
+    starter: starter,
+    whisper: whisper ?? createWhisperRunner(locator, starter: starter),
+    wavPath: '$base/mm-cut-caption-audio.wav',
+    ensureDir: _ensureDirIo,
+    fileSize: _fileSizeIo,
+    ffmpegMissingMessage: sidecarNotFoundMessage(SidecarTool.ffmpeg),
+  );
 }

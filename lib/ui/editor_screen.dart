@@ -2,16 +2,38 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/bridge_core_service.dart';
 import '../core/core_service.dart';
 import '../core/export_executor.dart';
+import '../core/file_picker_media_picker.dart';
+import '../core/media_import.dart';
+import '../core/media_probe_factory.dart';
+import '../core/model_manager.dart';
 import '../core/models.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, this.core = const LocalCoreService()});
+  const EditorScreen({
+    super.key,
+    this.core = const LocalCoreService(),
+    this.gateway,
+    this.mediaPicker,
+    this.mediaProbe,
+  });
 
+  /// Synchronous core for hot paths (playhead, trim sliders).
   final CoreService core;
+
+  /// Async gateway: Rust bridge when linked, Dart fallback otherwise.
+  /// Defaults to Dart fallback (tests / web / missing native library).
+  final BridgeCoreService? gateway;
+
+  /// Injectable for tests; defaults to the real file_picker picker.
+  final MediaPicker? mediaPicker;
+
+  /// Injectable for tests; defaults to the platform metadata probe.
+  final MediaProbe? mediaProbe;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -62,6 +84,72 @@ class _EditorScreenState extends State<EditorScreen> {
   int _exportHeight = 1920;
   int _demoCounter = 3;
   int _cueCounter = 2;
+  int _importCounter = 0;
+  bool _importing = false;
+  String _coreVersionLabel = 'checking…';
+  late String _srtPreview;
+  late String _exportPlanText;
+
+  late final BridgeCoreService _gateway =
+      widget.gateway ?? BridgeCoreService.fallbackOnly(fallback: widget.core);
+  late final MediaPicker _mediaPicker =
+      widget.mediaPicker ?? const FilePickerMediaPicker();
+  late final MediaProbe _mediaProbe =
+      widget.mediaProbe ?? createDefaultMediaProbe();
+
+  @override
+  void initState() {
+    super.initState();
+    // Instant local values first; the gateway (Rust when linked)
+    // refreshes them asynchronously without blocking first frame.
+    _srtPreview = widget.core.captionsToSrt(_cues);
+    _exportPlanText = widget.core
+        .exportPlan(
+          _clips,
+          settingsFor(_aspect, _exportHeight),
+          'mm-cut-export.mp4',
+        )
+        .join(' ');
+    _refreshCoreVersion();
+    _refreshSrt();
+  }
+
+  Future<void> _refreshCoreVersion() async {
+    final version = await _gateway.coreVersion();
+    if (!mounted) return;
+    setState(() {
+      _coreVersionLabel = _gateway.usingBridge
+          ? 'Rust core v$version (native library linked)'
+          : 'Dart fallback core (Rust library not linked in this build)';
+    });
+  }
+
+  Future<void> _refreshSrt() async {
+    final srt = await _gateway.captionsToSrt(_cues);
+    if (!mounted) return;
+    setState(() => _srtPreview = srt);
+  }
+
+  Future<void> _refreshExportPlan() async {
+    final plan = await _gateway.exportPlan(
+      _clips,
+      settingsFor(_aspect, _exportHeight),
+      'mm-cut-export.mp4',
+    );
+    if (!mounted) return;
+    setState(() => _exportPlanText = plan.join(' '));
+  }
+
+  /// Real download/verify/cache state machine. Catalog entries are not
+  /// installable until their URL + SHA-256 are pinned, so install buttons
+  /// stay honestly disabled with the reason shown (docs/ai-models.md).
+  late final LocalModelManager _models = LocalModelManager(
+    downloader: const UnavailableModelDownloader(),
+    storage: InMemoryModelStorage(),
+    onStateChanged: (_) {
+      if (mounted) setState(() {});
+    },
+  );
 
   double get _total => widget.core.totalDuration(_clips);
   Clip? get _selectedClip =>
@@ -111,16 +199,58 @@ class _EditorScreenState extends State<EditorScreen> {
     return '$m:${s.toString().padLeft(2, '0')}.$tenth';
   }
 
-  void _split() {
+  Future<void> _split() async {
     final before = _clips.length;
-    final result = widget.core.splitAt(_clips, _playhead);
+    // Routed through the gateway: Rust core when linked, Dart fallback
+    // otherwise. Identical logic either way.
+    final result = await _gateway.splitAt(List.of(_clips), _playhead);
+    if (!mounted) return;
     setState(() {
       _clips
         ..clear()
         ..addAll(result);
     });
+    _refreshExportPlan();
     if (result.length == before) {
       _snack('Move the playhead inside a clip to split it.');
+    }
+  }
+
+  /// Real media import: pick a video, probe its real duration from
+  /// container metadata, and only then add it to the timeline. Unknown
+  /// duration blocks the import with a clear message — never guessed.
+  Future<void> _importVideo() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final source = await _mediaPicker.pickVideo();
+      if (source == null) return; // user cancelled
+      final duration = await _mediaProbe.probeDurationSeconds(source);
+      if (!mounted) return;
+      if (duration == null || !duration.isFinite || duration <= 0) {
+        _snack(
+          'Could not read the duration of ${source.name}. '
+          'MP4/MOV/WAV are supported now; other formats arrive with the '
+          'FFmpeg probe. Clip not added.',
+        );
+        return;
+      }
+      _importCounter++;
+      final clip = clipFromSource(
+        source,
+        duration,
+        id: 'import-$_importCounter',
+      );
+      setState(() {
+        _clips.add(clip);
+        _selected = _clips.length - 1;
+      });
+      _refreshExportPlan();
+      _snack('Imported ${clip.name} (${_fmt(duration)}s).');
+    } catch (error) {
+      if (mounted) _snack('Import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
     }
   }
 
@@ -306,7 +436,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                 ),
                                 Text(
                                   currentClip != null && currentClip.isDemo
-                                      ? 'Demo clip — import real video in stage 2'
+                                      ? 'Demo clip — use Import to add real video'
                                       : (currentClip?.sourcePath ?? ''),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
@@ -389,36 +519,53 @@ class _EditorScreenState extends State<EditorScreen> {
               const Icon(Icons.timeline, size: 18),
               const SizedBox(width: 6),
               Text('Timeline', style: Theme.of(context).textTheme.titleSmall),
-              const Spacer(),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Add demo clip',
-                onPressed: _addDemoClip,
-                icon: const Icon(Icons.add_box_outlined),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Split at playhead',
-                onPressed: _split,
-                icon: const Icon(Icons.content_cut),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Move clip left',
-                onPressed: () => _moveSelected(-1),
-                icon: const Icon(Icons.arrow_back),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Move clip right',
-                onPressed: () => _moveSelected(1),
-                icon: const Icon(Icons.arrow_forward),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Delete selected clip',
-                onPressed: _deleteSelected,
-                icon: const Icon(Icons.delete_outline),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Import video',
+                        onPressed: _importing ? null : _importVideo,
+                        icon: const Icon(Icons.video_library_outlined),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Add demo clip',
+                        onPressed: _addDemoClip,
+                        icon: const Icon(Icons.add_box_outlined),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Split at playhead',
+                        onPressed: _split,
+                        icon: const Icon(Icons.content_cut),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Move clip left',
+                        onPressed: () => _moveSelected(-1),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Move clip right',
+                        onPressed: () => _moveSelected(1),
+                        icon: const Icon(Icons.arrow_forward),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Delete selected clip',
+                        onPressed: _deleteSelected,
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -578,7 +725,10 @@ class _EditorScreenState extends State<EditorScreen> {
         avatar: Icon(icon, size: 16),
         label: Text(label),
         selected: _tool == tool,
-        onSelected: (_) => setState(() => _tool = tool),
+        onSelected: (_) {
+          setState(() => _tool = tool);
+          if (tool == EditorTool.export) _refreshExportPlan();
+        },
       ),
     );
   }
@@ -631,9 +781,16 @@ class _EditorScreenState extends State<EditorScreen> {
           'Clip length on timeline: ${_fmt(clip.duration)}s · Total: ${_fmt(_total)}s',
         ),
         const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _importing ? null : _importVideo,
+          icon: const Icon(Icons.video_library_outlined),
+          label: Text(_importing ? 'Importing…' : 'Import video'),
+        ),
+        const SizedBox(height: 8),
         const Text(
-          'Importing real video/photo/audio files arrives with the FFmpeg stage. '
-          'Demo clips keep the editor fully usable until then.',
+          'Import reads the real duration from MP4/MOV/WAV metadata. '
+          'Other containers arrive with the FFmpeg probe stage; unknown '
+          'durations are never guessed.',
         ),
       ],
     );
@@ -686,7 +843,10 @@ class _EditorScreenState extends State<EditorScreen> {
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Delete cue',
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => setState(() => _cues.remove(cue)),
+                    onPressed: () {
+                      setState(() => _cues.remove(cue));
+                      _refreshSrt();
+                    },
                   ),
                 ],
               ),
@@ -707,7 +867,7 @@ class _EditorScreenState extends State<EditorScreen> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: SelectableText(
-            _cues.isEmpty ? '(no cues)' : widget.core.captionsToSrt(_cues),
+            _cues.isEmpty ? '(no cues)' : _srtPreview,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
         ),
@@ -736,6 +896,7 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       _cues.sort((a, b) => a.start.compareTo(b.start));
     });
+    _refreshSrt();
   }
 
   Future<void> _editCue(CaptionCue cue) async {
@@ -800,6 +961,7 @@ class _EditorScreenState extends State<EditorScreen> {
         }
         _cues.sort((a, b) => a.start.compareTo(b.start));
       });
+      _refreshSrt();
     }
     controller.dispose();
   }
@@ -807,6 +969,10 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _aiPanel(AiJobKind kind) {
     final job = aiJobs.firstWhere((j) => j.kind == kind);
     final scheme = Theme.of(context).colorScheme;
+    final catalog = _models.catalogFor(kind);
+    final anyInstalled = catalog.any(
+      (m) => _models.stateOf(m.id) == ModelState.installed,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -837,15 +1003,15 @@ class _EditorScreenState extends State<EditorScreen> {
                 Row(
                   children: [
                     Icon(
-                      job.modelInstalled
+                      anyInstalled
                           ? Icons.check_circle_outline
                           : Icons.download_outlined,
-                      color: job.modelInstalled ? scheme.primary : scheme.error,
+                      color: anyInstalled ? scheme.primary : scheme.error,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        job.modelInstalled
+                        anyInstalled
                             ? 'Model installed — ready offline'
                             : 'Model not installed yet',
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -867,22 +1033,107 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: null,
-          icon: const Icon(Icons.download),
-          label: const Text('Install model (stage 2)'),
-        ),
-        const SizedBox(height: 8),
+        for (final spec in catalog) ...[
+          _modelRow(spec),
+          const SizedBox(height: 8),
+        ],
         const Text(
-          'Model download + on-device inference arrive in stage 2. See docs/ai-models.md.',
+          'Models download once, are SHA-256-verified, then run offline. '
+          'See docs/ai-models.md.',
         ),
       ],
     );
   }
 
+  Widget _modelRow(ModelSpec spec) {
+    final state = _models.stateOf(spec.id);
+    final progress = _models.progressOf(spec.id);
+    final failure = _models.failureOf(spec.id);
+    final busy =
+        state == ModelState.downloading || state == ModelState.verifying;
+    final status = switch (state) {
+      ModelState.notInstalled => 'Not installed',
+      ModelState.downloading =>
+        progress == null
+            ? 'Downloading…'
+            : 'Downloading ${(progress * 100).round()}%',
+      ModelState.verifying => 'Verifying SHA-256…',
+      ModelState.installed => 'Installed — ready offline',
+      ModelState.failed => 'Failed: ${failure ?? 'unknown error'}',
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              spec.displayName,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '≈${spec.approxSizeMb} MB · ${spec.license}'
+              '${spec.commercialUseAllowed ? '' : ' · non-commercial'}'
+              ' · $status',
+            ),
+            if (busy) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: progress),
+            ],
+            if (!spec.installable) ...[
+              const SizedBox(height: 4),
+              Text(
+                spec.unavailableReason!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                FilledButton.icon(
+                  // Enabled only with a real pinned URL + checksum.
+                  onPressed:
+                      spec.installable && !busy && state != ModelState.installed
+                      ? () => _installModel(spec)
+                      : null,
+                  icon: const Icon(Icons.download),
+                  label: Text(
+                    state == ModelState.installed
+                        ? 'Installed'
+                        : 'Install model',
+                  ),
+                ),
+                if (state == ModelState.installed) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () async {
+                      await _models.remove(spec.id);
+                      if (mounted) setState(() {});
+                    },
+                    child: const Text('Remove'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _installModel(ModelSpec spec) async {
+    try {
+      await _models.install(spec.id);
+      _snack('${spec.displayName} installed — ready offline.');
+    } catch (error) {
+      _snack('Install failed: $error');
+    }
+    if (mounted) setState(() {});
+  }
+
   Widget _exportPanel() {
     final settings = settingsFor(_aspect, _exportHeight);
-    final plan = widget.core.exportPlan(_clips, settings, 'mm-cut-export.mp4');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -899,7 +1150,10 @@ class _EditorScreenState extends State<EditorScreen> {
               ChoiceChip(
                 label: Text('${h}p'),
                 selected: _exportHeight == h,
-                onSelected: (_) => setState(() => _exportHeight = h),
+                onSelected: (_) {
+                  setState(() => _exportHeight = h);
+                  _refreshExportPlan();
+                },
               ),
           ],
         ),
@@ -925,14 +1179,16 @@ class _EditorScreenState extends State<EditorScreen> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: SelectableText(
-            plan.join(' '),
+            _exportPlanText,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
           ),
         ),
         const SizedBox(height: 12),
+        Text('Core: $_coreVersionLabel'),
+        const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: () => _snack(
-            'Bundled FFmpeg export arrives in stage 2 — the plan above is already generated by the core.',
+            'Bundled FFmpeg export is the next stage — the plan above is already generated by the core.',
           ),
           icon: const Icon(Icons.ios_share),
           label: const Text('Export video'),

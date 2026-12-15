@@ -6,9 +6,56 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'export_executor.dart';
+import 'ffmpeg_export_executor_io.dart';
+import 'ffmpeg_tools.dart';
 import 'media_import.dart';
 
-MediaProbe createDefaultMediaProbe() => const IoMediaProbe();
+/// Default native probe: fast container parser first (MP4/MOV/WAV),
+/// then ffprobe (when installed) for MKV/WebM/MP3/… — real metadata
+/// only, durations are never guessed.
+MediaProbe createDefaultMediaProbe() =>
+    FfprobeMediaProbe(fallback: const IoMediaProbe());
+
+/// ffprobe-backed probe for containers the built-in parser does not
+/// understand. Falls back to [fallback] when ffprobe is missing or
+/// reports no real duration.
+class FfprobeMediaProbe implements MediaProbe {
+  FfprobeMediaProbe({
+    required this.fallback,
+    FfmpegLocator? locator,
+    ProcessStarter starter = ioProcessStarter,
+    String? ffprobePathOverride,
+  }) : _locator = locator ?? FfmpegLocator(),
+       _starter = starter,
+       _ffprobePathOverride = ffprobePathOverride;
+
+  final MediaProbe fallback;
+  final FfmpegLocator _locator;
+  final ProcessStarter _starter;
+  final String? _ffprobePathOverride;
+
+  @override
+  Future<double?> probeDurationSeconds(MediaSource source) async {
+    final fromContainer = await fallback.probeDurationSeconds(source);
+    if (fromContainer != null) return fromContainer;
+    if (source.isDemo) return null;
+    final ffprobe = _ffprobePathOverride ?? _locator.locate('ffprobe');
+    if (ffprobe == null) return null;
+    try {
+      final handle = await _starter(ffprobe, ffprobeArgs(source.path));
+      final stdoutFuture = handle.stdoutLines.join('\n');
+      final stderrDrained = handle.stderrLines.drain<void>();
+      final exitCode = await handle.exitCode;
+      final stdout = await stdoutFuture;
+      await stderrDrained;
+      if (exitCode != 0) return null;
+      return parseFfprobeJson(stdout)?.durationSeconds;
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
 class IoMediaProbe implements MediaProbe {
   const IoMediaProbe();

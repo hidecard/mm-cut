@@ -160,7 +160,7 @@ class BridgeCoreService {
     }
   }
 
-  /// Rust core version (e.g. `0.1.2`), or `dart-local` on fallback —
+  /// Rust core version (e.g. `0.1.3`), or `dart-local` on fallback —
   /// never a fabricated Rust version.
   Future<String> coreVersion() =>
       _route((a) => a.coreVersion(), () => 'dart-local');

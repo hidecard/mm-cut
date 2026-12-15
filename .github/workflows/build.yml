@@ -49,7 +49,7 @@ jobs:
         working-directory: tools/mm-cut-onnx-runner
         run: |
           cargo fmt --check
-          cargo test --offline
+          cargo test
 
   build-web:
     name: Build web
@@ -406,7 +406,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       # ort feature pulls ONNX Runtime binaries at build time
       # (ort =2.0.0-rc.15 pinned in the crate). Default test job
-      # stays offline-safe without the feature.
+      # runs without the feature but not --offline: cargo still has
+      # to resolve the optional ort dependency from the index.
       - name: Build mm-cut-matting (ort feature)
         working-directory: tools/mm-cut-onnx-runner
         run: cargo build --release --features ort --bin mm-cut-matting

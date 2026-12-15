@@ -46,8 +46,14 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 ## Honest accuracy notes
 
 - Burmese is a lower-resource language for Whisper: expect caption errors,
-  especially with the base model. Captions are always editable, and the
-  small model is offered for better accuracy.
+  especially with the base model. Smoke test 2026-12-15: base transcribed
+  the English JFK sample exactly, but Burmese synthesized speech
+  (Nara TTS, `-l my`) came back as garbage mixed-script output — base
+  Burmese captions are **not usable as-is**. Captions are always
+  editable, and the pinned small model (488 MB) is offered as the
+  better-Burmese option; even small will need correction, and its
+  Burmese quality is not yet smoke-verified. Base stays the default
+  only because it is the smaller download.
 - Background removal edges (hair, fingers, held objects) will not match a
   green screen; preview uses the fast segmenter, export the quality matter.
 - Offline Burmese TTS will sound less natural than cloud neural voices.
@@ -58,6 +64,8 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 | Model | Source | Size | SHA-256 | License | Verified |
 |---|---|---|---|---|---|
 | Whisper base `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin | 147,951,465 B | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; whisper.cpp built from source in the dev VM transcribed its JFK sample correctly with this exact file (English; Burmese speech not yet smoke-tested) |
+
+| Whisper small `ggml-small.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | 487,601,967 B | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; optional better-Burmese upgrade, base stays default; Burmese transcription quality not yet smoke-verified |
 
 | U²-Net portable `u2netp.onnx` | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx | 4,574,861 B | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | Apache-2.0 (U-2-Net LICENSE) / MIT (rembg LICENSE.txt) | 2026-12-15: downloaded, ONNX protobuf header checked, hashed, both licenses read firsthand; matting smoke test **not run** — no onnxruntime in the dev VM or its local package cache, stated plainly rather than faked |
 
@@ -88,7 +96,7 @@ model manager; it is never committed to this repo.
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **Whisper base, u2netp and all four Nara Mini voices are installable** (pinned above); every other entry
+- **Whisper base, Whisper small, u2netp and all four Nara Mini voices are installable** (pinned above); every other entry
   still needs its real download URL, SHA-256 and exact size pinned
   from a verified source first. Until then those panels show the
   reason and keep install disabled.

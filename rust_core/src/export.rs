@@ -1,7 +1,7 @@
 //! Export-plan generation: an FFmpeg argument list as data.
 //! Stage 2 executes this with a bundled FFmpeg; nothing runs here.
 
-use crate::timeline::{clean_fade, clean_rotation, clean_volume, Clip};
+use crate::timeline::{clean_fade, clean_rotation, clean_volume, xfade_name, Clip, Project};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportSettings {
@@ -17,6 +17,50 @@ pub struct ExportSettings {
     /// Background music path (empty = none), looped + amix in export.
     pub background_track_path: String,
     pub background_track_volume: f64,
+    /// Caption style preset name:
+    /// classic|largeYellow|topWhite|centerCyan.
+    pub caption_style: String,
+}
+
+/// One extra audio track (music/voice) for multi-track export.
+/// Mirrors Dart `AudioTrack`; the bridge schema still carries only
+/// the single background track, so multi-track plans route Dart-side
+/// until the schema grows — this helper keeps the chain format
+/// identical on both sides.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioTrack {
+    pub source_path: String,
+    pub volume: f64,
+    pub start_offset: f64,
+    pub loop_track: bool,
+}
+
+/// FFmpeg filter chain for one extra track: resample, gain, trim to
+/// the remaining timeline, then `adelay` to its start offset.
+pub fn audio_track_chain(
+    input_index: usize,
+    track: &AudioTrack,
+    total_duration: f64,
+    label: &str,
+) -> String {
+    let offset = if track.start_offset.is_finite() {
+        track.start_offset.clamp(0.0, 3600.0)
+    } else {
+        0.0
+    };
+    let delay_ms = (offset * 1000.0).round() as i64;
+    let delay = if delay_ms > 0 {
+        format!(",adelay={delay_ms}|{delay_ms}")
+    } else {
+        String::new()
+    };
+    format!(
+        "[{input_index}:a]aresample=48000:async=1:first_pts=0,\
+         aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,\
+         volume={:.3},atrim=0:{:.3},asetpts=PTS-STARTPTS{delay}[{label}]",
+        clean_volume(track.volume),
+        (total_duration - offset).max(0.0)
+    )
 }
 
 impl Default for ExportSettings {
@@ -30,6 +74,7 @@ impl Default for ExportSettings {
             burn_in_srt_path: String::new(),
             background_track_path: String::new(),
             background_track_volume: 0.5,
+            caption_style: "classic".to_string(),
         }
     }
 }
@@ -125,11 +170,34 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
         if clip.reversed && !clip.is_image() {
             orient.push_str("reverse,");
         }
-        let mut chain = format!(
-            "{orient}{fit}setsar=1,setpts=(PTS-STARTPTS)/{:.3},fps={fps},{}",
-            clip.effective_speed(),
-            filter_chain(&clip.filter)
-        );
+        let freeze = if clip.is_frozen() {
+            format!(
+                "trim=start_frame=0:end_frame=1,setpts=PTS-STARTPTS,loop=loop=-1:size=1:start=0,trim=duration={dur:.3},setpts=PTS-STARTPTS,"
+            )
+        } else {
+            String::new()
+        };
+        let speed = if clip.is_frozen() {
+            1.0
+        } else {
+            clip.effective_speed()
+        };
+        let mut chain =
+            format!("{orient}{freeze}{fit}setsar=1,setpts=(PTS-STARTPTS)/{speed:.3},fps={fps},",);
+        if (clip.animation == "zoomIn" || clip.animation == "zoomOut") && dur > 0.0 {
+            // Basic keyframe preset via zoompan (mirror of Dart):
+            // pre-scale 2x, z ramps 1.0<->1.5 over the frame count.
+            let frames = ((dur * fps as f64).round() as i64).clamp(1, 1 << 30);
+            let z = if clip.animation == "zoomIn" {
+                format!("min(1+0.5*on/{frames}\\,1.5)")
+            } else {
+                format!("max(1.5-0.5*on/{frames}\\,1)")
+            };
+            chain.push_str(&format!(
+                "scale=iw*2:ih*2,zoompan=z='{z}':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps={fps},"
+            ));
+        }
+        chain.push_str(filter_chain(&clip.filter));
         if fade_in > 0.0 {
             chain.push_str(&format!("fade=t=in:st=0:d={fade_in:.3},"));
         }
@@ -147,6 +215,18 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
                  boxborderw=12:x=(w-text_w)/2:y=h-text_h-h/12,"
             ));
         }
+        let sticker = escape_drawtext(&clip.sticker);
+        if !sticker.is_empty() {
+            let pos = match clip.sticker_position.as_str() {
+                "topLeft" => "x=w/24:y=h/24",
+                "bottomRight" => "x=w-text_w-w/24:y=h-text_h-h/8",
+                "center" => "x=(w-text_w)/2:y=(h-text_h)/2",
+                _ => "x=w-text_w-w/24:y=h/24",
+            };
+            chain.push_str(&format!(
+                "drawtext=text='{sticker}':fontsize=h/8:fontcolor=white:borderw=2:bordercolor=black@0.7:{pos},"
+            ));
+        }
         chain.push_str("format=yuv420p");
         chain
     };
@@ -162,6 +242,9 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
              aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,\
              asetpts=PTS-STARTPTS",
         );
+        if clip.noise_reduction {
+            chain.push_str(",afftdn=nr=12:nf=-25");
+        }
         while remaining < 0.5 {
             chain.push_str(",atempo=0.500");
             remaining /= 0.5;
@@ -207,13 +290,32 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
             .replace(';', "\\;")
             .replace('[', "\\[")
             .replace(']', "\\]");
-        format!(
-            "subtitles=filename='{escaped}':force_style='FontSize=18,             PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,BorderStyle=1,             Outline=2,MarginV=24'"
-        )
+        // ASS force_style per caption style preset (mirror of Dart
+        // CaptionStylePreset.forceStyle; colours are &HAABBGGRR).
+        let force_style = match settings.caption_style.as_str() {
+            "largeYellow" => {
+                "FontSize=24,PrimaryColour=&H0000FFFF,OutlineColour=&H80000000,BorderStyle=1,Outline=2,Bold=1,Alignment=2,MarginV=32"
+            }
+            "topWhite" => {
+                "FontSize=16,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,BorderStyle=1,Outline=2,Bold=0,Alignment=8,MarginV=24"
+            }
+            "centerCyan" => {
+                "FontSize=22,PrimaryColour=&H00FFE500,OutlineColour=&H80000000,BorderStyle=1,Outline=3,Bold=1,Alignment=5,MarginV=0"
+            }
+            _ => {
+                "FontSize=18,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,BorderStyle=1,Outline=2,Bold=0,Alignment=2,MarginV=24"
+            }
+        };
+        format!("subtitles=filename='{escaped}':force_style='{force_style}'")
     };
 
     let has_music = !settings.background_track_path.trim().is_empty();
-    let total_duration: f64 = clips.iter().map(|c| c.duration()).sum();
+    let project = Project {
+        name: String::new(),
+        clips: clips.to_vec(),
+    };
+    let transitions = project.transition_durations();
+    let total_duration = project.total_duration();
     let mut args: Vec<String> = vec!["ffmpeg".into(), "-y".into()];
     for clip in clips {
         if clip.is_image() {
@@ -259,12 +361,14 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
     let use_complex = clips.len() > 1
         || burn_in
         || has_music
-        || clips.iter().any(|c| !c.has_audio || c.is_image());
+        || clips
+            .iter()
+            .any(|c| !c.has_audio || c.is_image() || c.is_frozen());
     if use_complex {
         let mut chains: Vec<String> = Vec::new();
         for (i, clip) in clips.iter().enumerate() {
             chains.push(format!("[{i}:v]{}[v{i}]", video_chain(clip)));
-            if clip.has_audio {
+            if clip.has_audio && !clip.is_frozen() {
                 chains.push(format!("[{i}:a]{}[a{i}]", audio_chain(clip)));
             } else {
                 chains.push(format!("{}[a{i}]", silence_chain(clip)));
@@ -272,11 +376,32 @@ pub fn export_plan(clips: &[Clip], settings: &ExportSettings, output_path: &str)
         }
         let mut video_label = "v0".to_string();
         let mut audio_label = "a0".to_string();
-        if clips.len() > 1 {
+        if clips.len() > 1 && transitions.iter().all(|d| *d == 0.0) {
             let inputs: String = (0..clips.len()).map(|i| format!("[v{i}][a{i}]")).collect();
             chains.push(format!("{inputs}concat=n={}:v=1:a=1[v][a]", clips.len()));
             video_label = "v".to_string();
             audio_label = "a".to_string();
+        } else if clips.len() > 1 {
+            // Pairwise xfade+acrossfade / concat join, mirroring Dart.
+            let mut acc = clips[0].duration();
+            for i in 1..clips.len() {
+                let d = transitions[i];
+                if d > 0.0 {
+                    chains.push(format!(
+                        "[{video_label}][v{i}]xfade=transition={}:duration={d:.3}:offset={:.3}[xv{i}]",
+                        xfade_name(&clips[i].transition_in),
+                        acc - d
+                    ));
+                    chains.push(format!("[{audio_label}][a{i}]acrossfade=d={d:.3}[xa{i}]"));
+                    acc += clips[i].duration() - d;
+                } else {
+                    chains.push(format!("[{video_label}][v{i}]concat=n=2:v=1:a=0[xv{i}]"));
+                    chains.push(format!("[{audio_label}][a{i}]concat=n=2:v=0:a=1[xa{i}]"));
+                    acc += clips[i].duration();
+                }
+                video_label = format!("xv{i}");
+                audio_label = format!("xa{i}");
+            }
         }
         if burn_in {
             chains.push(format!("[{video_label}]{}[vout]", subtitles_filter()));
@@ -376,6 +501,7 @@ mod tests {
             burn_in_srt_path: String::new(),
             background_track_path: String::new(),
             background_track_volume: 0.5,
+            caption_style: "classic".to_string(),
         };
         let joined = export_plan(&clips, &settings, "out.mp4").join(" ");
         assert!(joined.contains("scale=404:720"), "{joined}");
@@ -462,6 +588,38 @@ mod tests {
     }
 
     #[test]
+    fn xfade_acrossfade_sticker_freeze_plan() {
+        let mut a = Clip::new("a", "A", "/tmp/a.mp4", 4.0);
+        a.sticker = "HI".into();
+        let mut b = Clip::new("b", "B", "/tmp/b.mp4", 4.0);
+        b.transition_in = "fade".into();
+        b.transition_duration = 1.0;
+        let mut c = Clip::new("c", "C", "/tmp/c.mp4", 4.0);
+        c.freeze_frame = true;
+        c.freeze_duration = 2.0;
+        let settings = ExportSettings {
+            background_track_path: "/tmp/m.mp3".into(),
+            ..Default::default()
+        };
+        let joined = export_plan(&[a, b, c], &settings, "out.mp4").join(" ");
+        assert!(
+            joined.contains("[v0][v1]xfade=transition=fade:duration=1.000:offset=3.000[xv1]"),
+            "{joined}"
+        );
+        assert!(
+            joined.contains("[a0][a1]acrossfade=d=1.000[xa1]"),
+            "{joined}"
+        );
+        assert!(
+            joined.contains("trim=start_frame=0:end_frame=1"),
+            "{joined}"
+        );
+        assert!(joined.contains("drawtext=text='HI'"), "{joined}");
+        // total = 4 + 3 + 2 = 9 -> music trim.
+        assert!(joined.contains("atrim=0:9.000"), "{joined}");
+    }
+
+    #[test]
     fn burn_in_subtitles_filter_after_concat() {
         let clips = vec![
             Clip::new("a", "A", "/tmp/a.mp4", 4.0),
@@ -477,5 +635,60 @@ mod tests {
             "{joined}"
         );
         assert!(joined.contains("[vout]"), "{joined}");
+    }
+    #[test]
+    fn caption_style_denoise_zoom_plan() {
+        let mut a = Clip::new("a", "A", "/tmp/a.mp4", 4.0);
+        a.noise_reduction = true;
+        a.animation = "zoomIn".into();
+        let mut b = Clip::new("b", "B", "/tmp/b.mp4", 4.0);
+        b.animation = "zoomOut".into();
+        let settings = ExportSettings {
+            width: 320,
+            height: 240,
+            burn_in_srt_path: "/tmp/caps.srt".into(),
+            caption_style: "largeYellow".into(),
+            ..Default::default()
+        };
+        let joined = export_plan(&[a, b], &settings, "out.mp4").join(" ");
+        assert!(joined.contains("afftdn=nr=12:nf=-25"), "{joined}");
+        // 4s * 30fps = 120 frames.
+        assert!(
+            joined.contains(r"zoompan=z='min(1+0.5*on/120\,1.5)'"),
+            "{joined}"
+        );
+        assert!(joined.contains(r"max(1.5-0.5*on/120\,1)"), "{joined}");
+        assert!(joined.contains("s=320x240:fps=30"), "{joined}");
+        assert!(
+            joined.contains("force_style='FontSize=24,PrimaryColour=&H0000FFFF"),
+            "{joined}"
+        );
+        assert!(joined.contains("Alignment=2,MarginV=32"), "{joined}");
+        // Defaults: no afftdn/zoompan, classic style.
+        let plain = export_plan(
+            &[Clip::new("a", "A", "/tmp/a.mp4", 4.0)],
+            &ExportSettings {
+                burn_in_srt_path: "/tmp/caps.srt".into(),
+                ..Default::default()
+            },
+            "out.mp4",
+        )
+        .join(" ");
+        assert!(!plain.contains("afftdn"), "{plain}");
+        assert!(!plain.contains("zoompan"), "{plain}");
+        assert!(plain.contains("FontSize=18"), "{plain}");
+    }
+    #[test]
+    fn audio_track_chain_delays_and_trims() {
+        let track = AudioTrack {
+            source_path: "/tmp/voice.wav".into(),
+            volume: 1.0,
+            start_offset: 2.5,
+            loop_track: false,
+        };
+        let chain = audio_track_chain(3, &track, 10.0, "trk0");
+        assert!(chain.contains("adelay=2500|2500"), "{chain}");
+        assert!(chain.contains("atrim=0:7.500"), "{chain}");
+        assert!(chain.starts_with("[3:a]"), "{chain}");
     }
 }

@@ -214,6 +214,14 @@ mod tests {
             flip_h: false,
             flip_v: false,
             reversed: false,
+            transition_in: "none".to_string(),
+            transition_duration: 0.5,
+            sticker: String::new(),
+            sticker_position: "topRight".to_string(),
+            freeze_frame: false,
+            freeze_duration: 2.0,
+            noise_reduction: false,
+            animation: "none".to_string(),
         }
     }
 

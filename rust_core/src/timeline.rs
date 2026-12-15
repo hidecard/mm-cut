@@ -32,6 +32,20 @@ pub struct Clip {
     pub flip_v: bool,
     /// Play trim window backwards (reverse/areverse).
     pub reversed: bool,
+    /// Transition from previous clip: none|fade|dissolve|slide.
+    pub transition_in: String,
+    pub transition_duration: f64,
+    /// Emoji/text sticker burned into export (empty = none).
+    pub sticker: String,
+    /// topRight|topLeft|bottomRight|center.
+    pub sticker_position: String,
+    /// Freeze first frame for freeze_duration seconds (silent).
+    pub freeze_frame: bool,
+    pub freeze_duration: f64,
+    /// Denoise audio in export (FFmpeg `afftdn`).
+    pub noise_reduction: bool,
+    /// Animation preset: none|zoomIn|zoomOut (export `zoompan`).
+    pub animation: String,
 }
 
 pub fn clean_speed(v: f64) -> f64 {
@@ -58,6 +72,32 @@ pub fn clean_image_duration(v: f64) -> f64 {
 
 pub fn clean_rotation(v: i32) -> i32 {
     ((v % 360) + 360) % 360 / 90 * 90
+}
+
+pub fn clean_transition_duration(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.0, 2.0)
+    } else {
+        0.0
+    }
+}
+
+pub fn clean_freeze_duration(v: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.5, 10.0)
+    } else {
+        2.0
+    }
+}
+
+/// FFmpeg xfade name for a transition kind (empty = plain cut).
+pub fn xfade_name(kind: &str) -> &'static str {
+    match kind {
+        "fade" => "fade",
+        "dissolve" => "dissolve",
+        "slide" => "slideleft",
+        _ => "",
+    }
 }
 
 pub fn clean_fade(v: f64) -> f64 {
@@ -95,6 +135,14 @@ impl Clip {
             flip_h: false,
             flip_v: false,
             reversed: false,
+            transition_in: "none".to_string(),
+            transition_duration: 0.5,
+            sticker: String::new(),
+            sticker_position: "topRight".to_string(),
+            freeze_frame: false,
+            freeze_duration: 2.0,
+            noise_reduction: false,
+            animation: "none".to_string(),
         }
     }
 
@@ -124,9 +172,15 @@ impl Clip {
         self.kind == "image"
     }
 
+    pub fn is_frozen(&self) -> bool {
+        self.freeze_frame && !self.is_image()
+    }
+
     pub fn duration(&self) -> f64 {
         if self.is_image() {
             clean_image_duration(self.image_duration)
+        } else if self.is_frozen() {
+            clean_freeze_duration(self.freeze_duration)
         } else {
             self.source_window() / self.effective_speed()
         }
@@ -144,24 +198,73 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn total_duration(&self) -> f64 {
-        self.clips.iter().map(|c| c.duration()).sum()
+    /// Effective transition overlap into each clip (index 0 = 0),
+    /// clamped sequentially like the Dart mirror.
+    pub fn transition_durations(&self) -> Vec<f64> {
+        let mut result = vec![0.0; self.clips.len()];
+        if self.clips.is_empty() {
+            return result;
+        }
+        let mut acc = self.clips[0].duration();
+        for i in 1..self.clips.len() {
+            let clip = &self.clips[i];
+            let mut d = 0.0;
+            if !xfade_name(&clip.transition_in).is_empty() {
+                d = clean_transition_duration(clip.transition_duration);
+                let cap = acc.min(self.clips[i - 1].duration()).min(clip.duration());
+                if d > cap * 0.9 {
+                    d = cap * 0.9;
+                }
+                if d < 0.04 {
+                    d = 0.0;
+                }
+            }
+            result[i] = d;
+            acc += clip.duration() - d;
+        }
+        result
     }
 
-    /// Index of the clip under timeline time `t`, if any.
-    pub fn clip_index_at(&self, t: f64) -> Option<usize> {
-        if !t.is_finite() || t < 0.0 {
-            return None;
-        }
+    pub fn clip_start_times(&self) -> Vec<f64> {
+        let transitions = self.transition_durations();
+        let mut starts = Vec::with_capacity(self.clips.len());
         let mut acc = 0.0;
         for (i, clip) in self.clips.iter().enumerate() {
-            let d = clip.duration();
-            if d > 0.0 && t < acc + d {
-                return Some(i);
-            }
-            acc += d;
+            starts.push(acc);
+            acc += clip.duration()
+                - if i + 1 < self.clips.len() {
+                    transitions[i + 1]
+                } else {
+                    0.0
+                };
         }
-        None
+        starts
+    }
+
+    pub fn total_duration(&self) -> f64 {
+        match (self.clip_start_times().last(), self.clips.last()) {
+            (Some(start), Some(last)) => start + last.duration(),
+            _ => 0.0,
+        }
+    }
+
+    /// Index of the clip under timeline time `t`, if any. During a
+    /// transition overlap the incoming clip wins.
+    pub fn clip_index_at(&self, t: f64) -> Option<usize> {
+        if !t.is_finite() || t < 0.0 || self.clips.is_empty() {
+            return None;
+        }
+        if t >= self.total_duration() {
+            return None;
+        }
+        let starts = self.clip_start_times();
+        let mut index = 0;
+        for (i, start) in starts.iter().enumerate() {
+            if *start <= t {
+                index = i;
+            }
+        }
+        Some(index)
     }
 
     /// Split the clip under `t`. Returns false when `t` is on a boundary
@@ -170,15 +273,21 @@ impl Project {
         let Some(index) = self.clip_index_at(t) else {
             return false;
         };
-        let acc: f64 = self.clips[..index].iter().map(|c| c.duration()).sum();
-        let offset = t - acc;
+        let offset = t - self.clip_start_times()[index];
         let clip = self.clips[index].clone();
         if offset <= 0.01 || offset >= clip.duration() - 0.01 {
             return false;
         }
+        if offset < self.transition_durations()[index] {
+            return false; // inside transition overlap
+        }
         let mut left = clip.clone();
         let mut right = clip.clone();
-        if clip.is_image() {
+        right.transition_in = "none".to_string();
+        if clip.is_frozen() {
+            left.freeze_duration = offset;
+            right.freeze_duration = clip.duration() - offset;
+        } else if clip.is_image() {
             left.image_duration = offset;
             right.image_duration = clip.duration() - offset;
         } else {
@@ -355,6 +464,43 @@ mod tests {
         assert_eq!(p.clips[1].duration(), 2.5);
         assert_eq!(clean_rotation(450), 90);
         assert_eq!(clean_rotation(-90), 270);
+    }
+
+    #[test]
+    fn transition_overlap_math() {
+        let mut b = Clip::new("b", "B", "/tmp/b.mp4", 4.0);
+        b.transition_in = "fade".into();
+        b.transition_duration = 1.0;
+        let mut c = Clip::new("c", "C", "/tmp/c.mp4", 4.0);
+        c.transition_in = "slide".into();
+        c.transition_duration = 0.5;
+        let mut p = Project {
+            name: "x".into(),
+            clips: vec![Clip::new("a", "A", "/tmp/a.mp4", 4.0), b, c],
+        };
+        assert_eq!(p.transition_durations(), vec![0.0, 1.0, 0.5]);
+        assert_eq!(p.clip_start_times(), vec![0.0, 3.0, 6.5]);
+        assert_eq!(p.total_duration(), 10.5);
+        assert_eq!(p.clip_index_at(3.5), Some(1));
+        assert!(!p.split_at(3.5)); // inside overlap
+        assert!(p.split_at(5.0));
+        assert_eq!(p.clips[2].transition_in, "none");
+        assert_eq!(p.total_duration(), 10.5);
+    }
+
+    #[test]
+    fn freeze_frame_duration_and_split() {
+        let mut c = Clip::new("a", "A", "/tmp/a.mp4", 10.0);
+        c.freeze_frame = true;
+        c.freeze_duration = 2.5;
+        assert_eq!(c.duration(), 2.5);
+        let mut p = Project {
+            name: "x".into(),
+            clips: vec![c],
+        };
+        assert!(p.split_at(1.0));
+        assert_eq!(p.clips[0].duration(), 1.0);
+        assert_eq!(p.clips[1].duration(), 1.5);
     }
 
     #[test]

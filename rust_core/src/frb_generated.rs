@@ -367,6 +367,14 @@ impl SseDecode for crate::timeline::Clip {
         let mut var_flipH = <bool>::sse_decode(deserializer);
         let mut var_flipV = <bool>::sse_decode(deserializer);
         let mut var_reversed = <bool>::sse_decode(deserializer);
+        let mut var_transitionIn = <String>::sse_decode(deserializer);
+        let mut var_transitionDuration = <f64>::sse_decode(deserializer);
+        let mut var_sticker = <String>::sse_decode(deserializer);
+        let mut var_stickerPosition = <String>::sse_decode(deserializer);
+        let mut var_freezeFrame = <bool>::sse_decode(deserializer);
+        let mut var_freezeDuration = <f64>::sse_decode(deserializer);
+        let mut var_noiseReduction = <bool>::sse_decode(deserializer);
+        let mut var_animation = <String>::sse_decode(deserializer);
         return crate::timeline::Clip {
             id: var_id,
             name: var_name,
@@ -387,6 +395,14 @@ impl SseDecode for crate::timeline::Clip {
             flip_h: var_flipH,
             flip_v: var_flipV,
             reversed: var_reversed,
+            transition_in: var_transitionIn,
+            transition_duration: var_transitionDuration,
+            sticker: var_sticker,
+            sticker_position: var_stickerPosition,
+            freeze_frame: var_freezeFrame,
+            freeze_duration: var_freezeDuration,
+            noise_reduction: var_noiseReduction,
+            animation: var_animation,
         };
     }
 }
@@ -402,6 +418,7 @@ impl SseDecode for crate::export::ExportSettings {
         let mut var_burnInSrtPath = <String>::sse_decode(deserializer);
         let mut var_backgroundTrackPath = <String>::sse_decode(deserializer);
         let mut var_backgroundTrackVolume = <f64>::sse_decode(deserializer);
+        let mut var_captionStyle = <String>::sse_decode(deserializer);
         return crate::export::ExportSettings {
             width: var_width,
             height: var_height,
@@ -411,6 +428,7 @@ impl SseDecode for crate::export::ExportSettings {
             burn_in_srt_path: var_burnInSrtPath,
             background_track_path: var_backgroundTrackPath,
             background_track_volume: var_backgroundTrackVolume,
+            caption_style: var_captionStyle,
         };
     }
 }
@@ -614,6 +632,14 @@ impl flutter_rust_bridge::IntoDart for crate::timeline::Clip {
             self.flip_h.into_into_dart().into_dart(),
             self.flip_v.into_into_dart().into_dart(),
             self.reversed.into_into_dart().into_dart(),
+            self.transition_in.into_into_dart().into_dart(),
+            self.transition_duration.into_into_dart().into_dart(),
+            self.sticker.into_into_dart().into_dart(),
+            self.sticker_position.into_into_dart().into_dart(),
+            self.freeze_frame.into_into_dart().into_dart(),
+            self.freeze_duration.into_into_dart().into_dart(),
+            self.noise_reduction.into_into_dart().into_dart(),
+            self.animation.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -636,6 +662,7 @@ impl flutter_rust_bridge::IntoDart for crate::export::ExportSettings {
             self.burn_in_srt_path.into_into_dart().into_dart(),
             self.background_track_path.into_into_dart().into_dart(),
             self.background_track_volume.into_into_dart().into_dart(),
+            self.caption_style.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -713,6 +740,14 @@ impl SseEncode for crate::timeline::Clip {
         <bool>::sse_encode(self.flip_h, serializer);
         <bool>::sse_encode(self.flip_v, serializer);
         <bool>::sse_encode(self.reversed, serializer);
+        <String>::sse_encode(self.transition_in, serializer);
+        <f64>::sse_encode(self.transition_duration, serializer);
+        <String>::sse_encode(self.sticker, serializer);
+        <String>::sse_encode(self.sticker_position, serializer);
+        <bool>::sse_encode(self.freeze_frame, serializer);
+        <f64>::sse_encode(self.freeze_duration, serializer);
+        <bool>::sse_encode(self.noise_reduction, serializer);
+        <String>::sse_encode(self.animation, serializer);
     }
 }
 
@@ -727,6 +762,7 @@ impl SseEncode for crate::export::ExportSettings {
         <String>::sse_encode(self.burn_in_srt_path, serializer);
         <String>::sse_encode(self.background_track_path, serializer);
         <f64>::sse_encode(self.background_track_volume, serializer);
+        <String>::sse_encode(self.caption_style, serializer);
     }
 }
 

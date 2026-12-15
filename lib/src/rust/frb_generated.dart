@@ -370,6 +370,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
   Clip dco_decode_box_autoadd_clip(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_clip(raw);
@@ -399,8 +405,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Clip dco_decode_clip(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return Clip(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -408,6 +414,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sourceDuration: dco_decode_f_64(arr[3]),
       trimStart: dco_decode_f_64(arr[4]),
       trimEnd: dco_decode_f_64(arr[5]),
+      speed: dco_decode_f_64(arr[6]),
+      volume: dco_decode_f_64(arr[7]),
+      filter: dco_decode_String(arr[8]),
+      fadeIn: dco_decode_f_64(arr[9]),
+      fadeOut: dco_decode_f_64(arr[10]),
+      textOverlay: dco_decode_String(arr[11]),
+      hasAudio: dco_decode_bool(arr[12]),
+      kind: dco_decode_String(arr[13]),
+      imageDuration: dco_decode_f_64(arr[14]),
+      rotationDeg: dco_decode_i_32(arr[15]),
+      flipH: dco_decode_bool(arr[16]),
+      flipV: dco_decode_bool(arr[17]),
+      reversed: dco_decode_bool(arr[18]),
     );
   }
 
@@ -415,13 +434,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExportSettings dco_decode_export_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ExportSettings(
       width: dco_decode_u_32(arr[0]),
       height: dco_decode_u_32(arr[1]),
       fps: dco_decode_u_32(arr[2]),
       videoBitrateKbps: dco_decode_u_32(arr[3]),
+      fitMode: dco_decode_String(arr[4]),
+      burnInSrtPath: dco_decode_String(arr[5]),
+      backgroundTrackPath: dco_decode_String(arr[6]),
+      backgroundTrackVolume: dco_decode_f_64(arr[7]),
     );
   }
 
@@ -429,6 +452,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -529,8 +558,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final inner = sse_decode_list_prim_u_8_strict(deserializer);
+    var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
   }
 
   @protected
@@ -550,10 +585,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   CaptionCue sse_decode_caption_cue(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_id = sse_decode_String(deserializer);
-    final var_start = sse_decode_f_64(deserializer);
-    final var_end = sse_decode_f_64(deserializer);
-    final var_text = sse_decode_String(deserializer);
+    var var_id = sse_decode_String(deserializer);
+    var var_start = sse_decode_f_64(deserializer);
+    var var_end = sse_decode_f_64(deserializer);
+    var var_text = sse_decode_String(deserializer);
     return CaptionCue(
       id: var_id,
       start: var_start,
@@ -565,12 +600,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   Clip sse_decode_clip(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_id = sse_decode_String(deserializer);
-    final var_name = sse_decode_String(deserializer);
-    final var_sourcePath = sse_decode_String(deserializer);
-    final var_sourceDuration = sse_decode_f_64(deserializer);
-    final var_trimStart = sse_decode_f_64(deserializer);
-    final var_trimEnd = sse_decode_f_64(deserializer);
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_sourcePath = sse_decode_String(deserializer);
+    var var_sourceDuration = sse_decode_f_64(deserializer);
+    var var_trimStart = sse_decode_f_64(deserializer);
+    var var_trimEnd = sse_decode_f_64(deserializer);
+    var var_speed = sse_decode_f_64(deserializer);
+    var var_volume = sse_decode_f_64(deserializer);
+    var var_filter = sse_decode_String(deserializer);
+    var var_fadeIn = sse_decode_f_64(deserializer);
+    var var_fadeOut = sse_decode_f_64(deserializer);
+    var var_textOverlay = sse_decode_String(deserializer);
+    var var_hasAudio = sse_decode_bool(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_imageDuration = sse_decode_f_64(deserializer);
+    var var_rotationDeg = sse_decode_i_32(deserializer);
+    var var_flipH = sse_decode_bool(deserializer);
+    var var_flipV = sse_decode_bool(deserializer);
+    var var_reversed = sse_decode_bool(deserializer);
     return Clip(
       id: var_id,
       name: var_name,
@@ -578,21 +626,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sourceDuration: var_sourceDuration,
       trimStart: var_trimStart,
       trimEnd: var_trimEnd,
+      speed: var_speed,
+      volume: var_volume,
+      filter: var_filter,
+      fadeIn: var_fadeIn,
+      fadeOut: var_fadeOut,
+      textOverlay: var_textOverlay,
+      hasAudio: var_hasAudio,
+      kind: var_kind,
+      imageDuration: var_imageDuration,
+      rotationDeg: var_rotationDeg,
+      flipH: var_flipH,
+      flipV: var_flipV,
+      reversed: var_reversed,
     );
   }
 
   @protected
   ExportSettings sse_decode_export_settings(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_width = sse_decode_u_32(deserializer);
-    final var_height = sse_decode_u_32(deserializer);
-    final var_fps = sse_decode_u_32(deserializer);
-    final var_videoBitrateKbps = sse_decode_u_32(deserializer);
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_fps = sse_decode_u_32(deserializer);
+    var var_videoBitrateKbps = sse_decode_u_32(deserializer);
+    var var_fitMode = sse_decode_String(deserializer);
+    var var_burnInSrtPath = sse_decode_String(deserializer);
+    var var_backgroundTrackPath = sse_decode_String(deserializer);
+    var var_backgroundTrackVolume = sse_decode_f_64(deserializer);
     return ExportSettings(
       width: var_width,
       height: var_height,
       fps: var_fps,
       videoBitrateKbps: var_videoBitrateKbps,
+      fitMode: var_fitMode,
+      burnInSrtPath: var_burnInSrtPath,
+      backgroundTrackPath: var_backgroundTrackPath,
+      backgroundTrackVolume: var_backgroundTrackVolume,
     );
   }
 
@@ -603,14 +672,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
   List<AiJobDescriptor>
   sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAiJobDescriptor(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <AiJobDescriptor>[];
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AiJobDescriptor>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(
         sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAiJobDescriptor(
@@ -625,8 +700,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<String> sse_decode_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <String>[];
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
     }
@@ -637,8 +712,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<CaptionCue> sse_decode_list_caption_cue(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <CaptionCue>[];
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CaptionCue>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_caption_cue(deserializer));
     }
@@ -649,8 +724,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<Clip> sse_decode_list_clip(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <Clip>[];
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Clip>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_clip(deserializer));
     }
@@ -660,15 +735,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final len_ = sse_decode_i_32(deserializer);
+    var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
   }
 
   @protected
   (double, double) sse_decode_record_f_64_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_field0 = sse_decode_f_64(deserializer);
-    final var_field1 = sse_decode_f_64(deserializer);
+    var var_field0 = sse_decode_f_64(deserializer);
+    var var_field1 = sse_decode_f_64(deserializer);
     return (var_field0, var_field1);
   }
 
@@ -693,18 +768,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
-  }
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
   }
 
   @protected
@@ -740,6 +803,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
   void sse_encode_box_autoadd_clip(Clip self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_clip(self, serializer);
@@ -772,6 +841,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.sourceDuration, serializer);
     sse_encode_f_64(self.trimStart, serializer);
     sse_encode_f_64(self.trimEnd, serializer);
+    sse_encode_f_64(self.speed, serializer);
+    sse_encode_f_64(self.volume, serializer);
+    sse_encode_String(self.filter, serializer);
+    sse_encode_f_64(self.fadeIn, serializer);
+    sse_encode_f_64(self.fadeOut, serializer);
+    sse_encode_String(self.textOverlay, serializer);
+    sse_encode_bool(self.hasAudio, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_f_64(self.imageDuration, serializer);
+    sse_encode_i_32(self.rotationDeg, serializer);
+    sse_encode_bool(self.flipH, serializer);
+    sse_encode_bool(self.flipV, serializer);
+    sse_encode_bool(self.reversed, serializer);
   }
 
   @protected
@@ -784,12 +866,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.height, serializer);
     sse_encode_u_32(self.fps, serializer);
     sse_encode_u_32(self.videoBitrateKbps, serializer);
+    sse_encode_String(self.fitMode, serializer);
+    sse_encode_String(self.burnInSrtPath, serializer);
+    sse_encode_String(self.backgroundTrackPath, serializer);
+    sse_encode_f_64(self.backgroundTrackVolume, serializer);
   }
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
   }
 
   @protected
@@ -879,18 +971,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }
 

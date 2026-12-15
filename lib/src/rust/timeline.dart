@@ -16,6 +16,38 @@ class Clip {
   final double trimStart;
   final double trimEnd;
 
+  /// Playback speed 0.25x-4x; timeline duration = trim window / speed.
+  final double speed;
+
+  /// Audio gain 0 (mute) to 2 (200%).
+  final double volume;
+
+  /// Filter preset name: none|vivid|warm|cool|mono.
+  final String filter;
+
+  /// Video+audio fade durations in timeline seconds (0-5).
+  final double fadeIn;
+  final double fadeOut;
+
+  /// Text burned into the export over this clip (empty = none).
+  final String textOverlay;
+
+  /// Source has an audio stream (probed at import). Silent clips
+  /// get generated silence in export so concat works.
+  final bool hasAudio;
+
+  /// "video" or "image" (still photo looped for image_duration).
+  final String kind;
+  final double imageDuration;
+
+  /// Clockwise rotation: 0/90/180/270.
+  final int rotationDeg;
+  final bool flipH;
+  final bool flipV;
+
+  /// Play trim window backwards (reverse/areverse).
+  final bool reversed;
+
   const Clip({
     required this.id,
     required this.name,
@@ -23,6 +55,19 @@ class Clip {
     required this.sourceDuration,
     required this.trimStart,
     required this.trimEnd,
+    required this.speed,
+    required this.volume,
+    required this.filter,
+    required this.fadeIn,
+    required this.fadeOut,
+    required this.textOverlay,
+    required this.hasAudio,
+    required this.kind,
+    required this.imageDuration,
+    required this.rotationDeg,
+    required this.flipH,
+    required this.flipV,
+    required this.reversed,
   });
 
   @override
@@ -32,7 +77,20 @@ class Clip {
       sourcePath.hashCode ^
       sourceDuration.hashCode ^
       trimStart.hashCode ^
-      trimEnd.hashCode;
+      trimEnd.hashCode ^
+      speed.hashCode ^
+      volume.hashCode ^
+      filter.hashCode ^
+      fadeIn.hashCode ^
+      fadeOut.hashCode ^
+      textOverlay.hashCode ^
+      hasAudio.hashCode ^
+      kind.hashCode ^
+      imageDuration.hashCode ^
+      rotationDeg.hashCode ^
+      flipH.hashCode ^
+      flipV.hashCode ^
+      reversed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -44,5 +102,18 @@ class Clip {
           sourcePath == other.sourcePath &&
           sourceDuration == other.sourceDuration &&
           trimStart == other.trimStart &&
-          trimEnd == other.trimEnd;
+          trimEnd == other.trimEnd &&
+          speed == other.speed &&
+          volume == other.volume &&
+          filter == other.filter &&
+          fadeIn == other.fadeIn &&
+          fadeOut == other.fadeOut &&
+          textOverlay == other.textOverlay &&
+          hasAudio == other.hasAudio &&
+          kind == other.kind &&
+          imageDuration == other.imageDuration &&
+          rotationDeg == other.rotationDeg &&
+          flipH == other.flipH &&
+          flipV == other.flipV &&
+          reversed == other.reversed;
 }

@@ -12,11 +12,26 @@ class ExportSettings {
   final int fps;
   final int videoBitrateKbps;
 
+  /// "pad" (letterbox) or "crop" (fill frame).
+  final String fitMode;
+
+  /// SRT path to burn captions in from (empty = no burn-in). The
+  /// caller writes the SRT file; the plan only references it.
+  final String burnInSrtPath;
+
+  /// Background music path (empty = none), looped + amix in export.
+  final String backgroundTrackPath;
+  final double backgroundTrackVolume;
+
   const ExportSettings({
     required this.width,
     required this.height,
     required this.fps,
     required this.videoBitrateKbps,
+    required this.fitMode,
+    required this.burnInSrtPath,
+    required this.backgroundTrackPath,
+    required this.backgroundTrackVolume,
   });
 
   @override
@@ -24,7 +39,11 @@ class ExportSettings {
       width.hashCode ^
       height.hashCode ^
       fps.hashCode ^
-      videoBitrateKbps.hashCode;
+      videoBitrateKbps.hashCode ^
+      fitMode.hashCode ^
+      burnInSrtPath.hashCode ^
+      backgroundTrackPath.hashCode ^
+      backgroundTrackVolume.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -34,5 +53,9 @@ class ExportSettings {
           width == other.width &&
           height == other.height &&
           fps == other.fps &&
-          videoBitrateKbps == other.videoBitrateKbps;
+          videoBitrateKbps == other.videoBitrateKbps &&
+          fitMode == other.fitMode &&
+          burnInSrtPath == other.burnInSrtPath &&
+          backgroundTrackPath == other.backgroundTrackPath &&
+          backgroundTrackVolume == other.backgroundTrackVolume;
 }

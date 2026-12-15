@@ -15,6 +15,8 @@ import '../core/media_probe_factory.dart';
 import '../core/model_manager.dart';
 import '../core/model_manager_factory.dart';
 import '../core/models.dart';
+import '../core/sidecar.dart';
+import '../core/sidecar_factory.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
 
@@ -30,6 +32,7 @@ class EditorScreen extends StatefulWidget {
     this.whisperRunner,
     this.mattingRunner,
     this.ttsRunner,
+    this.thumbnailProvider,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -53,17 +56,21 @@ class EditorScreen extends StatefulWidget {
   /// (real HTTPS download + disk cache on native, honest web stub).
   final LocalModelManager? modelManager;
 
-  /// Injectable for tests; defaults to the honest unavailable runner
-  /// until a whisper.cpp sidecar is bundled per platform.
+  /// Injectable for tests; defaults to the located whisper-cli
+  /// sidecar runner, or honest unavailable with the env var to set.
   final WhisperRunner? whisperRunner;
 
-  /// Injectable for tests; defaults to the honest unavailable runner
-  /// until an ONNX matting sidecar is bundled per platform.
+  /// Injectable for tests; defaults to the located ONNX matting
+  /// sidecar runner, or honest unavailable with the env var to set.
   final MattingRunner? mattingRunner;
 
-  /// Injectable for tests; defaults to the honest unavailable runner
-  /// until an ONNX TTS sidecar is bundled per platform.
+  /// Injectable for tests; defaults to the located ONNX TTS sidecar
+  /// runner, or honest unavailable with the env var to set.
   final TtsRunner? ttsRunner;
+
+  /// Injectable for tests; defaults to FFmpeg thumbnails/waveforms
+  /// when FFmpeg is located, honest placeholder otherwise.
+  final ClipThumbnailProvider? thumbnailProvider;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -187,18 +194,21 @@ class _EditorScreenState extends State<EditorScreen> {
       );
 
   late final WhisperRunner _whisper =
-      widget.whisperRunner ?? const UnavailableWhisperRunner();
+      widget.whisperRunner ?? createDefaultWhisperRunner();
   CaptionLanguage _captionLanguage = CaptionLanguage.auto;
   bool _captioning = false;
   String? _captionStatus;
 
   late final MattingRunner _matting =
-      widget.mattingRunner ?? const UnavailableMattingRunner();
+      widget.mattingRunner ?? createDefaultMattingRunner();
   BackgroundStyle _bgStyle = BackgroundStyle.blur;
   bool _removingBg = false;
   String? _bgStatus;
 
-  late final TtsRunner _tts = widget.ttsRunner ?? const UnavailableTtsRunner();
+  late final ClipThumbnailProvider _thumbs =
+      widget.thumbnailProvider ?? createDefaultThumbnailProvider();
+
+  late final TtsRunner _tts = widget.ttsRunner ?? createDefaultTtsRunner();
   final TextEditingController _voiceText = TextEditingController();
   NaraVoice _voice = NaraVoice.shoon;
   bool _synthesizing = false;
@@ -680,35 +690,71 @@ class _EditorScreenState extends State<EditorScreen> {
                                         ? scheme.primary
                                         : scheme.secondaryContainer,
                                     borderRadius: BorderRadius.circular(10),
+                                    border: i == _selected
+                                        ? Border.all(
+                                            color: scheme.onPrimary,
+                                            width: 2,
+                                          )
+                                        : null,
                                   ),
-                                  padding: const EdgeInsets.all(6),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        _clips[i].name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: i == _selected
-                                              ? scheme.onPrimary
-                                              : scheme.onSecondaryContainer,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        // Real FFmpeg frame when available;
+                                        // honest placeholder icon otherwise
+                                        // (demo clip / no FFmpeg / failure).
+                                        FutureBuilder(
+                                          future: _thumbs.thumbnailFor(
+                                            _clips[i],
+                                          ),
+                                          builder: (context, snapshot) {
+                                            final bytes = snapshot.data;
+                                            if (bytes == null) {
+                                              return Icon(
+                                                _clips[i].isDemo
+                                                    ? Icons.movie_outlined
+                                                    : Icons
+                                                          .image_not_supported_outlined,
+                                                color: i == _selected
+                                                    ? scheme.onPrimary
+                                                    : scheme
+                                                          .onSecondaryContainer,
+                                              );
+                                            }
+                                            return Image.memory(
+                                              bytes,
+                                              fit: BoxFit.cover,
+                                              gaplessPlayback: true,
+                                            );
+                                          },
                                         ),
-                                      ),
-                                      Text(
-                                        '${_fmt(_clips[i].duration)}s',
-                                        style: TextStyle(
-                                          color: i == _selected
-                                              ? scheme.onPrimary
-                                              : scheme.onSecondaryContainer,
-                                          fontSize: 11,
+                                        Positioned(
+                                          left: 0,
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            color: Colors.black54,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            child: Text(
+                                              '${_clips[i].name} · '
+                                              '${_fmt(_clips[i].duration)}s',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -721,6 +767,34 @@ class _EditorScreenState extends State<EditorScreen> {
               },
             ),
           ),
+          if (_selectedClip != null && !_selectedClip!.isDemo)
+            FutureBuilder(
+              future: _thumbs.waveformFor(_selectedClip!),
+              builder: (context, snapshot) {
+                final bytes = snapshot.data;
+                if (bytes == null) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      _thumbs.isAvailable
+                          ? 'Waveform unavailable for this clip.'
+                          : 'Waveform needs FFmpeg (see Export panel).',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Image.memory(
+                    bytes,
+                    height: 36,
+                    width: double.infinity,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

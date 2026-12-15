@@ -324,4 +324,16 @@ void main() {
       );
     });
   });
+
+  test('friendly install error for DNS failure (no INTERNET perm)', () {
+    final msg = friendlyModelInstallError(
+      Exception(
+        "SocketException: Failed host lookup: 'huggingface.co' "
+        '(OS Error: No address associated with hostname, errno = 7)',
+      ),
+    );
+    expect(msg, contains('no connection'));
+    expect(msg, contains('အင်တာနက်'));
+    expect(msg, contains('Detail:'));
+  });
 }

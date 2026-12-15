@@ -329,5 +329,33 @@ void _androidAndEncoderTests() {
         'libx264',
       ]);
     });
+    test('filter adapt: android LGPL drops drawtext/subtitles', () {
+      const out =
+          'Filters:\n .. scale V->V x\n .S xfade VV->V y\n'
+          ' T. drawtext V->V z\n';
+      expect(parseFfmpegFilters(out), containsAll(['scale', 'xfade']));
+      final r = adaptArgsForFilters(
+        [
+          '-filter_complex',
+          "[0:v]scale=720:1280,drawtext=text='a\\,b':x=1,format=yuv420p[v0];"
+              "[v0]subtitles=filename='c.srt':force_style='FontSize=20'[vout]",
+          '-map',
+          '[vout]',
+        ],
+        {'scale', 'format', 'xfade'},
+      );
+      expect(r.dropped, {'drawtext', 'subtitles'});
+      expect(
+        r.args[1],
+        '[0:v]scale=720:1280,format=yuv420p[v0];[v0]null[vout]',
+      );
+      // Present filters: unchanged.
+      final ok = adaptArgsForFilters(
+        ['-vf', 'drawtext=text=x'],
+        {'drawtext', 'subtitles'},
+      );
+      expect(ok.dropped, isEmpty);
+      expect(ok.args, ['-vf', 'drawtext=text=x']);
+    });
   });
 }

@@ -1,11 +1,11 @@
 name: Build
 
 # Analyze + test on every push/PR. On version tags (v*), also build
-# platform artifacts for the GitHub Release. NOTE: this workflow is
-# unverified until its first CI run — check the first run's logs.
+# platform artifacts and attach them to the GitHub Release for that tag
+# (creating the release first if it does not exist yet).
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -100,7 +100,12 @@ jobs:
     name: Build Windows
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
-    runs-on: windows-latest
+    # Pinned: on windows-latest the v0.1.0 tag run failed in CMake with
+    # generator "Visual Studio 16 2019" / "could not find any instance of
+    # Visual Studio" — Flutter 3.35.7 does not recognise the Visual Studio
+    # on the current windows-latest image. windows-2022 ships VS 2022,
+    # which this Flutter version supports.
+    runs-on: windows-2022
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -148,3 +153,37 @@ jobs:
           path: mm-cut-linux.tar.gz
           if-no-files-found: error
           retention-days: 30
+
+  release-assets:
+    name: Attach assets to release
+    # Run even if one platform build failed, so the platforms that did
+    # build still reach the release; the run itself stays red.
+    if: always() && startsWith(github.ref, 'refs/tags/v')
+    needs: [build-web, build-android, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mm-cut-*
+          path: dist
+          merge-multiple: true
+      - name: Rename, checksum and upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -la
+          [ -f mm-cut-web.zip ] && mv mm-cut-web.zip "mm-cut-web-${TAG}.zip"
+          [ -f app-release.apk ] && mv app-release.apk "mm-cut-android-${TAG}.apk"
+          [ -f mm-cut-windows.zip ] && mv mm-cut-windows.zip "mm-cut-windows-${TAG}.zip"
+          [ -f mm-cut-linux.tar.gz ] && mv mm-cut-linux.tar.gz "mm-cut-linux-${TAG}.tar.gz"
+          sha256sum mm-cut-* > SHA256SUMS
+          cat SHA256SUMS
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Mm Cut ${TAG}" --generate-notes
+          fi
+          gh release upload "$TAG" mm-cut-* SHA256SUMS --clobber

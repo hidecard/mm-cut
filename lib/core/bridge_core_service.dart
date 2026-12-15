@@ -57,6 +57,14 @@ rust_timeline.Clip _toRustClip(Clip c) => rust_timeline.Clip(
   flipH: c.flipH,
   flipV: c.flipV,
   reversed: c.reversed,
+  transitionIn: c.transitionIn.name,
+  transitionDuration: c.transitionDuration,
+  sticker: c.sticker,
+  stickerPosition: c.stickerPosition.name,
+  freezeFrame: c.freezeFrame,
+  freezeDuration: c.freezeDuration,
+  noiseReduction: c.noiseReduction,
+  animation: c.animation.name,
 );
 
 Clip _fromRustClip(rust_timeline.Clip c) => Clip(
@@ -79,6 +87,14 @@ Clip _fromRustClip(rust_timeline.Clip c) => Clip(
   flipH: c.flipH,
   flipV: c.flipV,
   reversed: c.reversed,
+  transitionIn: TransitionType.fromName(c.transitionIn),
+  transitionDuration: c.transitionDuration,
+  sticker: c.sticker,
+  stickerPosition: StickerPosition.fromName(c.stickerPosition),
+  freezeFrame: c.freezeFrame,
+  freezeDuration: c.freezeDuration,
+  noiseReduction: c.noiseReduction,
+  animation: AnimationPreset.fromName(c.animation),
 );
 
 /// Real adapter over the generated bindings. Only construct/use after a
@@ -149,6 +165,7 @@ class GeneratedRustBridgeAdapter implements RustBridgeAdapter {
       burnInSrtPath: settings.burnCaptions ? (burnInSrtPath ?? '') : '',
       backgroundTrackPath: settings.backgroundTrack?.sourcePath ?? '',
       backgroundTrackVolume: settings.backgroundTrack?.volume ?? 0.5,
+      captionStyle: settings.captionStyle.name,
     ),
     outputPath: outputPath,
   );
@@ -222,18 +239,32 @@ class BridgeCoreService {
     ExportSettings settings,
     String outputPath, {
     String? burnInSrtPath,
-  }) => _route(
-    (a) => a.makeExportPlan(
-      clips,
-      settings,
-      outputPath,
-      burnInSrtPath: burnInSrtPath,
-    ),
-    () => _fallback.exportPlan(
-      clips,
-      settings,
-      outputPath,
-      burnInSrtPath: burnInSrtPath,
-    ),
-  );
+  }) {
+    // Rust plan models one background track; multi-track amix/adelay
+    // is Dart-side until the bridge schema grows (honest routing).
+    if (settings.audioTracks.isNotEmpty) {
+      return Future.value(
+        _fallback.exportPlan(
+          clips,
+          settings,
+          outputPath,
+          burnInSrtPath: burnInSrtPath,
+        ),
+      );
+    }
+    return _route(
+      (a) => a.makeExportPlan(
+        clips,
+        settings,
+        outputPath,
+        burnInSrtPath: burnInSrtPath,
+      ),
+      () => _fallback.exportPlan(
+        clips,
+        settings,
+        outputPath,
+        burnInSrtPath: burnInSrtPath,
+      ),
+    );
+  }
 }

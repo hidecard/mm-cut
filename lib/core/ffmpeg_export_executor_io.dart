@@ -8,10 +8,10 @@
 /// binary or a non-zero exit is a failed state with the FFmpeg stderr
 /// tail — never a faked success.
 ///
-/// Mm Cut does not bundle an FFmpeg binary yet: the LGPL-vs-GPL build
-/// choice and per-platform packaging are documented in
-/// docs/building.md. The locator already checks the bundled sidecar
-/// location so shipping one later needs no code change.
+/// Windows/Linux packages bundle the BtbN LGPL static FFmpeg build
+/// (no libx264); export args adapt to libopenh264/mpeg4 when the
+/// located binary lacks libx264. macOS/Android use a user-installed
+/// FFmpeg for now — see docs/building.md for the per-platform route.
 library;
 
 import 'dart:async';
@@ -21,6 +21,7 @@ import 'dart:io';
 import 'export_executor.dart';
 import 'ffmpeg_tools.dart';
 import 'sidecar.dart';
+import 'sidecar_io.dart' show androidNativeLibraryDir;
 
 /// Locates FFmpeg-family binaries through the unified sidecar
 /// candidate order (`sidecar.dart`): user path, env override,
@@ -46,6 +47,7 @@ class FfmpegLocator {
       envPath: Platform.environment[tool.envVar],
       sidecarDir: Platform.environment[sidecarDirEnvVar],
       executableDir: File(Platform.resolvedExecutable).parent.path,
+      nativeLibraryDir: androidNativeLibraryDir,
       pathEnv: Platform.environment['PATH'],
     );
     String? found;
@@ -94,15 +96,32 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
     FfmpegLocator? locator,
     ProcessStarter starter = ioProcessStarter,
     String? ffmpegPathOverride,
+    Future<Set<String>> Function(String ffmpeg)? encoderProbe,
   }) : _locator = locator ?? FfmpegLocator(),
        _starter = starter,
-       _ffmpegPathOverride = ffmpegPathOverride;
+       _ffmpegPathOverride = ffmpegPathOverride,
+       _encoderProbe = encoderProbe ?? _probeEncoders;
 
   final FfmpegLocator _locator;
   final ProcessStarter _starter;
 
   /// Test seam: pretend this path is the located binary (fake runner).
   final String? _ffmpegPathOverride;
+  final Future<Set<String>> Function(String ffmpeg) _encoderProbe;
+  Set<String>? _encoders;
+
+  /// Real `ffmpeg -encoders` probe (cached). Bundled LGPL builds lack
+  /// libx264; the export args adapt instead of failing (see
+  /// adaptArgsForEncoders). Probe failure = assume libx264 (old
+  /// behaviour, FFmpeg reports the real error if wrong).
+  static Future<Set<String>> _probeEncoders(String ffmpeg) async {
+    try {
+      final res = await Process.run(ffmpeg, ['-hide_banner', '-encoders']);
+      return parseFfmpegEncoders('${res.stdout}');
+    } catch (_) {
+      return const {'libx264'};
+    }
+  }
 
   ProcessHandle? _running;
   bool _cancelRequested = false;
@@ -161,6 +180,11 @@ class ProcessFfmpegExportExecutor implements ExportExecutor {
       );
       return;
     }
+    _encoders ??= await _encoderProbe(ffmpeg);
+    final adapted = adaptArgsForEncoders(args, _encoders!);
+    args
+      ..clear()
+      ..addAll(adapted);
     final outputPath = args.last;
     // Real machine-readable progress on stdout; keep stderr for errors.
     args.insertAll(args.length - 1, ['-nostats', '-progress', 'pipe:1']);

@@ -298,3 +298,29 @@ List<String> ffmpegWaveformArgs({
     outputPath,
   ];
 }
+
+/// Parse `ffmpeg -encoders` output into encoder names.
+Set<String> parseFfmpegEncoders(String output) {
+  final names = <String>{};
+  for (final line in output.split('\n')) {
+    final m = RegExp(r'^\s*[VAS.][A-Z.]{5}\s+(\S+)').firstMatch(line);
+    if (m != null) names.add(m.group(1)!);
+  }
+  return names;
+}
+
+/// Adapt export args to the encoders the located FFmpeg actually has.
+/// Bundled LGPL builds (BtbN `lgpl` variant) lack libx264 (GPL-only);
+/// fall back to libopenh264 when present, else the native `mpeg4`
+/// encoder (bitrate args already in the plan still apply; quality per
+/// bit is lower — documented trade-off). No-op when libx264 exists or
+/// the plan does not use it.
+List<String> adaptArgsForEncoders(List<String> args, Set<String> encoders) {
+  if (encoders.contains('libx264') || !args.contains('libx264')) {
+    return List.of(args);
+  }
+  final replacement = encoders.contains('libopenh264')
+      ? 'libopenh264'
+      : 'mpeg4';
+  return [for (final a in args) a == 'libx264' ? replacement : a];
+}

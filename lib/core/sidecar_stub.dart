@@ -7,6 +7,7 @@ import 'ai_voice.dart';
 import 'auto_caption.dart';
 import 'background_remove.dart';
 import 'sidecar.dart';
+import 'silence_cut.dart';
 
 const String _webStatus =
     'Sidecar runners need the native app — browsers cannot run '
@@ -42,3 +43,8 @@ AutoCaptionJob createDefaultAutoCaptionJob() => AutoCaptionJob(
   wavPath: '',
   ffmpegMissingMessage: _webStatus,
 );
+
+SilenceDetector createDefaultSilenceDetector() =>
+    const UnavailableSilenceDetector(_webStatus);
+
+void setAndroidNativeLibraryDir(String? dir) {}

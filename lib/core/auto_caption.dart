@@ -90,7 +90,7 @@ List<String> whisperArgs({
     wavPath,
     '-l',
     language.code,
-    '-oj',
+    '-ojf', // full JSON: includes per-token offsets for karaoke
     '-of',
     outputBasePath,
     '-np', // no prints: progress/results stay machine-readable
@@ -129,11 +129,53 @@ List<CaptionCue> parseWhisperJson(String jsonText, {String idPrefix = 'auto'}) {
         start: fromMs / 1000.0,
         end: toMs / 1000.0,
         text: text,
+        words: _parseWords(segment['tokens']),
       ),
     );
   }
   cues.sort((a, b) => a.start.compareTo(b.start));
   return cues;
+}
+
+/// Group whisper `-ojf` tokens into words with real timing.
+/// Tokens starting with a space begin a new word; sub-word pieces and
+/// punctuation attach to the current word. Special tokens (`[_BEG_]`
+/// etc.) are dropped. Returns empty when token data is absent — word
+/// timing is never invented.
+List<CaptionWord> _parseWords(Object? rawTokens) {
+  if (rawTokens is! List) return const [];
+  final words = <CaptionWord>[];
+  String? text;
+  double? startMs;
+  double? endMs;
+  void flush() {
+    final t = text?.trim() ?? '';
+    if (t.isNotEmpty && startMs != null && endMs != null && endMs! > startMs!) {
+      words.add(
+        CaptionWord(text: t, start: startMs! / 1000.0, end: endMs! / 1000.0),
+      );
+    }
+    text = null;
+    startMs = null;
+    endMs = null;
+  }
+
+  for (final raw in rawTokens) {
+    if (raw is! Map<String, dynamic>) continue;
+    final token = raw['text'] as String? ?? '';
+    if (token.trim().isEmpty || token.trim().startsWith('[_')) continue;
+    final offsets = raw['offsets'];
+    if (offsets is! Map<String, dynamic>) continue;
+    final from = (offsets['from'] as num?)?.toDouble();
+    final to = (offsets['to'] as num?)?.toDouble();
+    if (from == null || to == null) continue;
+    if (token.startsWith(' ') && text != null) flush();
+    text = (text ?? '') + token;
+    startMs ??= from;
+    endMs = to;
+  }
+  flush();
+  return words;
 }
 
 /// A local speech-recognition runner. Implementations wrap a bundled

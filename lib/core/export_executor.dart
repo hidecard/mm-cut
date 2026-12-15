@@ -113,7 +113,9 @@ ExportSettings settingsFor(
   int height, {
   FitMode fitMode = FitMode.pad,
   bool burnCaptions = false,
+  CaptionStylePreset captionStyle = CaptionStylePreset.classic,
   BackgroundTrack? backgroundTrack,
+  List<AudioTrack> audioTracks = const [],
 }) {
   int even(int v) => v < 2 ? 2 : (v.isOdd ? v - 1 : v);
   final h = even(height);
@@ -122,6 +124,8 @@ ExportSettings settingsFor(
     height: h,
     fitMode: fitMode,
     burnCaptions: burnCaptions,
+    captionStyle: captionStyle,
     backgroundTrack: backgroundTrack,
+    audioTracks: audioTracks,
   );
 }

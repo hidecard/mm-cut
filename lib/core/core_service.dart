@@ -11,6 +11,15 @@ import 'models.dart';
 abstract class CoreService {
   double totalDuration(List<Clip> clips);
 
+  /// Effective transition overlap (seconds) into each clip; index 0
+  /// is always 0. Clamped sequentially so an overlap never eats a
+  /// whole clip or the accumulated timeline before it.
+  List<double> transitionDurations(List<Clip> clips);
+
+  /// Timeline start time of each clip (transitions overlap, so a
+  /// clip starts before the previous one ends).
+  List<double> clipStartTimes(List<Clip> clips);
+
   /// Index of the clip under timeline time [t], or -1 when past the end.
   int clipIndexAt(List<Clip> clips, double t);
 
@@ -22,6 +31,10 @@ abstract class CoreService {
   ({double start, double end}) clampTrim(Clip clip, double start, double end);
 
   String captionsToSrt(List<CaptionCue> cues);
+
+  /// ASS subtitles with karaoke `\\k` word timing when cues carry
+  /// real word offsets; cues without words render as plain lines.
+  String captionsToAss(List<CaptionCue> cues, CaptionStylePreset style);
 
   /// FFmpeg argument list (as data, not executed) for exporting [clips]
   /// with [settings]. Silent clips (`Clip.hasAudio == false`) get
@@ -40,32 +53,95 @@ class LocalCoreService implements CoreService {
   const LocalCoreService();
 
   @override
-  double totalDuration(List<Clip> clips) =>
-      clips.fold(0.0, (sum, c) => sum + c.duration);
+  List<double> transitionDurations(List<Clip> clips) {
+    final result = List<double>.filled(clips.length, 0);
+    var acc = clips.isEmpty ? 0.0 : clips.first.duration;
+    for (var i = 1; i < clips.length; i++) {
+      final clip = clips[i];
+      var d = 0.0;
+      if (clip.transitionIn != TransitionType.none) {
+        d = cleanTransitionDuration(clip.transitionDuration);
+        // Never overlap more than 90% of either side or of the
+        // accumulated timeline (xfade offset must stay > 0).
+        final cap = [
+          acc,
+          clips[i - 1].duration,
+          clip.duration,
+        ].reduce((a, b) => a < b ? a : b);
+        if (d > cap * 0.9) d = cap * 0.9;
+        if (d < 0.04) d = 0; // below ~1 frame at 25fps: plain cut
+      }
+      result[i] = d;
+      acc += clip.duration - d;
+    }
+    return result;
+  }
+
+  @override
+  List<double> clipStartTimes(List<Clip> clips) {
+    final transitions = transitionDurations(clips);
+    final starts = <double>[];
+    var acc = 0.0;
+    for (var i = 0; i < clips.length; i++) {
+      starts.add(acc);
+      acc +=
+          clips[i].duration - (i + 1 < clips.length ? transitions[i + 1] : 0);
+    }
+    return starts;
+  }
+
+  @override
+  double totalDuration(List<Clip> clips) {
+    if (clips.isEmpty) return 0;
+    final starts = clipStartTimes(clips);
+    return starts.last + clips.last.duration;
+  }
 
   @override
   int clipIndexAt(List<Clip> clips, double t) {
-    if (!t.isFinite || t < 0) return -1;
-    var acc = 0.0;
+    if (!t.isFinite || t < 0 || clips.isEmpty) return -1;
+    if (t >= totalDuration(clips)) return -1;
+    // During a transition overlap both clips are on screen; the
+    // incoming clip is the selected/previewed one.
+    final starts = clipStartTimes(clips);
+    var index = 0;
     for (var i = 0; i < clips.length; i++) {
-      final d = clips[i].duration;
-      if (d > 0 && t < acc + d) return i;
-      acc += d;
+      if (starts[i] <= t) index = i;
     }
-    return -1;
+    return index;
   }
 
   @override
   List<Clip> splitAt(List<Clip> clips, double t) {
     final index = clipIndexAt(clips, t);
     if (index < 0) return clips;
-    var acc = 0.0;
-    for (var i = 0; i < index; i++) {
-      acc += clips[i].duration;
-    }
     final clip = clips[index];
-    final offset = t - acc; // seconds into the trimmed clip
+    final offset = t - clipStartTimes(clips)[index];
     if (offset <= 0.01 || offset >= clip.duration - 0.01) return clips;
+    // Splitting inside a transition overlap would break the xfade
+    // math; refuse (UI playhead can move past the overlap).
+    if (offset < transitionDurations(clips)[index]) return clips;
+    if (clip.isFrozen) {
+      final left = clip.copyWith(freezeDuration: offset);
+      final existingIds = clips.map((c) => c.id).toSet();
+      var frId = '${clip.id}-b';
+      var k = 2;
+      while (existingIds.contains(frId)) {
+        frId = '${clip.id}-b${k++}';
+      }
+      final right = clip.copyWith(
+        id: frId,
+        name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
+        freezeDuration: clip.duration - offset,
+        transitionIn: TransitionType.none,
+      );
+      return [
+        ...clips.sublist(0, index),
+        left,
+        right,
+        ...clips.sublist(index + 1),
+      ];
+    }
     if (clip.isImage) {
       final left = clip.copyWith(imageDuration: offset);
       final existingIds = clips.map((c) => c.id).toSet();
@@ -78,6 +154,7 @@ class LocalCoreService implements CoreService {
         id: imgId,
         name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
         imageDuration: clip.duration - offset,
+        transitionIn: TransitionType.none,
       );
       return [
         ...clips.sublist(0, index),
@@ -100,6 +177,7 @@ class LocalCoreService implements CoreService {
       id: newId,
       name: clip.name.endsWith('(2)') ? clip.name : '${clip.name} (2)',
       trimStart: cut,
+      transitionIn: TransitionType.none,
     );
     return [
       ...clips.sublist(0, index),
@@ -167,6 +245,87 @@ class LocalCoreService implements CoreService {
         ..writeln('${_srtTime(cue.start)} --> ${_srtTime(cue.end)}')
         ..writeln(cue.text)
         ..writeln();
+    }
+    return buf.toString();
+  }
+
+  String _assTime(double seconds) {
+    final clean = seconds.isFinite && seconds > 0 ? seconds : 0.0;
+    final cs = (clean * 100).round();
+    final h = cs ~/ 360000;
+    final m = (cs % 360000) ~/ 6000;
+    final sec = (cs % 6000) ~/ 100;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '$h:${two(m)}:${two(sec)}.${two(cs % 100)}';
+  }
+
+  @override
+  String captionsToAss(List<CaptionCue> cues, CaptionStylePreset style) {
+    String esc(String t) => t
+        .replaceAll(r'\', '')
+        .replaceAll('{', '(')
+        .replaceAll('}', ')')
+        .replaceAll('\r\n', '\\N')
+        .replaceAll('\n', '\\N')
+        .trim();
+    final buf = StringBuffer()
+      ..writeln('[Script Info]')
+      ..writeln('ScriptType: v4.00+')
+      ..writeln('PlayResX: 1080')
+      ..writeln('PlayResY: 1920')
+      ..writeln()
+      ..writeln('[V4+ Styles]')
+      ..writeln(
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, '
+        'OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, '
+        'ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, '
+        'Alignment, MarginL, MarginR, MarginV, Encoding',
+      )
+      // Primary = sung/highlight colour, Secondary = upcoming words.
+      ..writeln(
+        'Style: Default,Arial,${style.previewFontSize.round() + 28},'
+        '&H0000FFFF,&H00FFFFFF,&H80000000,&H00000000,'
+        '${style.previewBold ? -1 : 0},0,0,0,100,100,0,0,1,2,0,'
+        '${style.position == CaptionPosition.top
+            ? 8
+            : style.position == CaptionPosition.center
+            ? 5
+            : 2},'
+        '24,24,32,1',
+      )
+      ..writeln()
+      ..writeln('[Events]')
+      ..writeln(
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, '
+        'MarginV, Effect, Text',
+      );
+    final sorted = [...cues]..sort((a, b) => a.start.compareTo(b.start));
+    for (final cue in sorted) {
+      if (cue.text.trim().isEmpty) continue;
+      final start = cue.start.isFinite && cue.start > 0 ? cue.start : 0.0;
+      final end = cue.end.isFinite && cue.end > start ? cue.end : start + 0.5;
+      String text;
+      final words = cue.words.where((w) => w.text.trim().isNotEmpty).toList();
+      if (words.isEmpty) {
+        text = esc(cue.text);
+      } else {
+        // Karaoke sweep: each word highlighted for its real duration;
+        // gaps before/between words become leading \k silence so the
+        // highlight stays in sync with the audio.
+        final b = StringBuffer();
+        var cursor = start;
+        for (final w in words) {
+          final gapCs = ((w.start - cursor) * 100).round();
+          if (gapCs > 0) b.write('{\\k$gapCs}');
+          final durCs = ((w.end - w.start) * 100).round().clamp(1, 360000);
+          b.write('{\\k$durCs}${esc(w.text)} ');
+          cursor = w.end;
+        }
+        text = b.toString().trimRight();
+      }
+      buf.writeln(
+        'Dialogue: 0,${_assTime(start)},${_assTime(end)},Default,,0,0,0,,$text',
+      );
     }
     return buf.toString();
   }
@@ -241,14 +400,37 @@ class LocalCoreService implements CoreService {
       if (clip.flipH) orient.write('hflip,');
       if (clip.flipV) orient.write('vflip,');
       if (clip.reversed && !clip.isImage) orient.write('reverse,');
-      final buf = StringBuffer()
-        ..write(orient)
+      final buf = StringBuffer()..write(orient);
+      if (clip.isFrozen) {
+        // First frame of the trim window, looped for freezeDuration.
+        buf.write(
+          'trim=start_frame=0:end_frame=1,setpts=PTS-STARTPTS,'
+          'loop=loop=-1:size=1:start=0,'
+          'trim=duration=${fmt(dur)},setpts=PTS-STARTPTS,',
+        );
+      }
+      buf
         ..write(fit)
         ..write(
-          'setsar=1,setpts=(PTS-STARTPTS)/${fmt(clip.effectiveSpeed)},'
+          'setsar=1,setpts=(PTS-STARTPTS)/${fmt(clip.isFrozen ? 1 : clip.effectiveSpeed)},'
           'fps=$fps,',
-        )
-        ..write(filterChain(clip.filter));
+        );
+      if (clip.animation != AnimationPreset.none && dur > 0) {
+        // Basic keyframe preset: slow zoom across the clip via
+        // zoompan. Pre-scale 2x to reduce zoompan jitter; z ramps
+        // 1.0<->1.5 linearly over the clip's frame count. Commas
+        // inside min()/max() are escaped for the filtergraph.
+        final frames = (dur * fps).round().clamp(1, 1 << 30);
+        final z = clip.animation == AnimationPreset.zoomIn
+            ? 'min(1+0.5*on/$frames\\,1.5)'
+            : 'max(1.5-0.5*on/$frames\\,1)';
+        buf.write(
+          'scale=iw*2:ih*2,'
+          "zoompan=z='$z':d=1:x='iw/2-(iw/zoom/2)':"
+          "y='ih/2-(ih/zoom/2)':s=${width}x$height:fps=$fps,",
+        );
+      }
+      buf.write(filterChain(clip.filter));
       if (fadeIn > 0) buf.write('fade=t=in:st=0:d=${fmt(fadeIn)},');
       if (fadeOut > 0 && dur > fadeOut) {
         buf.write('fade=t=out:st=${fmt(dur - fadeOut)}:d=${fmt(fadeOut)},');
@@ -259,6 +441,19 @@ class LocalCoreService implements CoreService {
           "drawtext=text='$text':fontsize=h/18:fontcolor=white:"
           'borderw=2:bordercolor=black@0.7:box=1:boxcolor=black@0.35:'
           'boxborderw=12:x=(w-text_w)/2:y=h-text_h-h/12,',
+        );
+      }
+      final sticker = escapeDrawtext(clip.sticker);
+      if (sticker.isNotEmpty) {
+        final pos = switch (clip.stickerPosition) {
+          StickerPosition.topRight => 'x=w-text_w-w/24:y=h/24',
+          StickerPosition.topLeft => 'x=w/24:y=h/24',
+          StickerPosition.bottomRight => 'x=w-text_w-w/24:y=h-text_h-h/8',
+          StickerPosition.center => 'x=(w-text_w)/2:y=(h-text_h)/2',
+        };
+        buf.write(
+          "drawtext=text='$sticker':fontsize=h/8:fontcolor=white:"
+          'borderw=2:bordercolor=black@0.7:$pos,',
         );
       }
       buf.write('format=yuv420p');
@@ -289,6 +484,10 @@ class LocalCoreService implements CoreService {
         'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,'
         'asetpts=PTS-STARTPTS',
       );
+      if (clip.noiseReduction) {
+        // FFT denoise (export only; preview cannot play audio).
+        buf.write(',afftdn=nr=12:nf=-25');
+      }
       for (final t in tempos) {
         buf.write(',$t');
       }
@@ -325,12 +524,20 @@ class LocalCoreService implements CoreService {
         burnInSrtPath.trim().isNotEmpty;
     String subtitlesFilter() =>
         "subtitles=filename='${escapeSubtitlePath(burnInSrtPath!.trim())}'"
-        ":force_style='FontSize=18,PrimaryColour=&HFFFFFF,"
-        "OutlineColour=&H80000000,BorderStyle=1,Outline=2,MarginV=24'";
+        ":force_style='${settings.captionStyle.forceStyle}'";
 
-    final music = settings.backgroundTrack;
-    final hasMusic = music != null && music.sourcePath.trim().isNotEmpty;
-    final totalDuration = clips.fold(0.0, (sum, c) => sum + c.duration);
+    final transitions = transitionDurations(clips);
+    final totalDuration = this.totalDuration(clips);
+    // Multi-track audio: tracks starting at/after the timeline end
+    // cannot be heard and are dropped from the plan.
+    final tracks = settings.effectiveAudioTracks
+        .where(
+          (t) =>
+              t.sourcePath.trim().isNotEmpty &&
+              cleanStartOffset(t.startOffset) < totalDuration,
+        )
+        .toList();
+    final hasMusic = tracks.isNotEmpty;
     final args = <String>['ffmpeg', '-y'];
     for (final clip in clips) {
       if (clip.isImage) {
@@ -362,15 +569,16 @@ class LocalCoreService implements CoreService {
         clip.sourcePath,
       ]);
     }
-    if (hasMusic) {
-      // Loop music to cover the timeline; trimmed in the graph.
-      args.addAll(['-stream_loop', '-1', '-i', music.sourcePath]);
+    for (final track in tracks) {
+      // Looping tracks repeat to cover the timeline; trimmed in graph.
+      if (track.loop) args.addAll(['-stream_loop', '-1']);
+      args.addAll(['-i', track.sourcePath]);
     }
     final useComplex =
         clips.length > 1 ||
         burnIn ||
         hasMusic ||
-        clips.any((c) => !c.hasAudio || c.isImage);
+        clips.any((c) => !c.hasAudio || c.isImage || c.isFrozen);
     if (useComplex) {
       // Normalize every input to the same size/fps/SAR and audio format
       // BEFORE concat (concat rejects mismatched streams), and keep all
@@ -381,36 +589,69 @@ class LocalCoreService implements CoreService {
       for (var i = 0; i < clips.length; i++) {
         chains.add('[$i:v]${videoChain(clips[i])}[v$i]');
         chains.add(
-          clips[i].hasAudio
+          clips[i].hasAudio && !clips[i].isFrozen
               ? '[$i:a]${audioChain(clips[i])}[a$i]'
               : '${silenceChain(clips[i])}[a$i]',
         );
       }
       var videoLabel = 'v0';
       var audioLabel = 'a0';
-      if (clips.length > 1) {
+      if (clips.length > 1 && transitions.every((d) => d == 0)) {
         final inputs = List.generate(clips.length, (i) => '[v$i][a$i]').join();
         chains.add('${inputs}concat=n=${clips.length}:v=1:a=1[v][a]');
         videoLabel = 'v';
         audioLabel = 'a';
+      } else if (clips.length > 1) {
+        // Pairwise join: xfade+acrossfade where a transition is set
+        // (offset = accumulated duration - overlap), plain concat
+        // where it is a cut. Accumulated duration shrinks by each
+        // overlap, matching totalDuration/caption/music timing.
+        var acc = clips.first.duration;
+        for (var i = 1; i < clips.length; i++) {
+          final d = transitions[i];
+          if (d > 0) {
+            chains.add(
+              '[$videoLabel][v$i]xfade=transition='
+              '${clips[i].transitionIn.xfadeName}:duration=${fmt(d)}:'
+              'offset=${fmt(acc - d)}[xv$i]',
+            );
+            chains.add('[$audioLabel][a$i]acrossfade=d=${fmt(d)}[xa$i]');
+            videoLabel = 'xv$i';
+            audioLabel = 'xa$i';
+            acc += clips[i].duration - d;
+          } else {
+            chains.add('[$videoLabel][v$i]concat=n=2:v=1:a=0[xv$i]');
+            chains.add('[$audioLabel][a$i]concat=n=2:v=0:a=1[xa$i]');
+            videoLabel = 'xv$i';
+            audioLabel = 'xa$i';
+            acc += clips[i].duration;
+          }
+        }
       }
       if (burnIn) {
         chains.add('[$videoLabel]${subtitlesFilter()}[vout]');
         videoLabel = 'vout';
       }
       if (hasMusic) {
-        final musicIndex = clips.length;
-        chains.add(
-          '[$musicIndex:a]aresample=48000:async=1:first_pts=0,'
-          'aformat=sample_fmts=fltp:sample_rates=48000:'
-          'channel_layouts=stereo,'
-          'volume=${fmt(cleanVolume(music.volume))},'
-          'atrim=0:${fmt(totalDuration)},asetpts=PTS-STARTPTS[bgm]',
-        );
-        // normalize=0 keeps clip audio at full level; music gain is
+        final labels = StringBuffer('[$audioLabel]');
+        for (var i = 0; i < tracks.length; i++) {
+          final track = tracks[i];
+          final offset = cleanStartOffset(track.startOffset);
+          final delayMs = (offset * 1000).round();
+          chains.add(
+            '[${clips.length + i}:a]aresample=48000:async=1:first_pts=0,'
+            'aformat=sample_fmts=fltp:sample_rates=48000:'
+            'channel_layouts=stereo,'
+            'volume=${fmt(cleanVolume(track.volume))},'
+            'atrim=0:${fmt(totalDuration - offset)},asetpts=PTS-STARTPTS'
+            '${delayMs > 0 ? ',adelay=$delayMs|$delayMs' : ''}[trk$i]',
+          );
+          labels.write('[trk$i]');
+        }
+        // normalize=0 keeps clip audio at full level; track gain is
         // the user's volume slider, not amix auto-ducking.
         chains.add(
-          '[$audioLabel][bgm]amix=inputs=2:duration=first:'
+          '${labels}amix=inputs=${tracks.length + 1}:duration=first:'
           'dropout_transition=0:normalize=0[aout]',
         );
         audioLabel = 'aout';

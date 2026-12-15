@@ -21,8 +21,10 @@ class MmCutProject {
     this.exportHeight = 1920,
     this.fitMode = FitMode.pad,
     this.burnCaptions = false,
+    this.captionStyle = CaptionStylePreset.classic,
     this.selectedIndex = 0,
     this.backgroundTrack,
+    this.audioTracks = const [],
   });
 
   final List<Clip> clips;
@@ -31,22 +33,35 @@ class MmCutProject {
   final int exportHeight;
   final FitMode fitMode;
   final bool burnCaptions;
+  final CaptionStylePreset captionStyle;
   final int selectedIndex;
   final BackgroundTrack? backgroundTrack;
+  final List<AudioTrack> audioTracks;
 
   /// Deep copy (clips/cues are mutable in the editor).
   MmCutProject copy() => MmCutProject(
     clips: [for (final c in clips) c.copyWith()],
     cues: [
       for (final c in cues)
-        CaptionCue(id: c.id, start: c.start, end: c.end, text: c.text),
+        CaptionCue(
+          id: c.id,
+          start: c.start,
+          end: c.end,
+          text: c.text,
+          words: [
+            for (final w in c.words)
+              CaptionWord(text: w.text, start: w.start, end: w.end),
+          ],
+        ),
     ],
     aspect: aspect,
     exportHeight: exportHeight,
     fitMode: fitMode,
     burnCaptions: burnCaptions,
+    captionStyle: captionStyle,
     selectedIndex: selectedIndex,
     backgroundTrack: backgroundTrack,
+    audioTracks: [for (final t in audioTracks) t.copyWith()],
   );
 
   Map<String, Object?> toJson() => {
@@ -56,6 +71,7 @@ class MmCutProject {
     'exportHeight': exportHeight,
     'fitMode': fitMode.name,
     'burnCaptions': burnCaptions,
+    'captionStyle': captionStyle.name,
     'selectedIndex': selectedIndex,
     'backgroundTrack': backgroundTrack == null
         ? null
@@ -65,6 +81,19 @@ class MmCutProject {
             'volume': backgroundTrack!.volume,
             'sourceDuration': backgroundTrack!.sourceDuration,
           },
+    'audioTracks': [
+      for (final t in audioTracks)
+        {
+          'id': t.id,
+          'name': t.name,
+          'sourcePath': t.sourcePath,
+          'kind': t.kind.name,
+          'volume': t.volume,
+          'startOffset': t.startOffset,
+          'loop': t.loop,
+          'sourceDuration': t.sourceDuration,
+        },
+    ],
     'clips': [
       for (final c in clips)
         {
@@ -87,11 +116,28 @@ class MmCutProject {
           'flipH': c.flipH,
           'flipV': c.flipV,
           'reversed': c.reversed,
+          'transitionIn': c.transitionIn.name,
+          'transitionDuration': c.transitionDuration,
+          'sticker': c.sticker,
+          'stickerPosition': c.stickerPosition.name,
+          'freezeFrame': c.freezeFrame,
+          'freezeDuration': c.freezeDuration,
+          'noiseReduction': c.noiseReduction,
+          'animation': c.animation.name,
         },
     ],
     'cues': [
       for (final c in cues)
-        {'id': c.id, 'start': c.start, 'end': c.end, 'text': c.text},
+        {
+          'id': c.id,
+          'start': c.start,
+          'end': c.end,
+          'text': c.text,
+          'words': [
+            for (final w in c.words)
+              {'text': w.text, 'start': w.start, 'end': w.end},
+          ],
+        },
     ],
   };
 
@@ -168,6 +214,18 @@ class MmCutProject {
           flipH: raw['flipH'] == true,
           flipV: raw['flipV'] == true,
           reversed: raw['reversed'] == true,
+          transitionIn: TransitionType.fromName(
+            raw['transitionIn']?.toString(),
+          ),
+          transitionDuration: numOf(raw['transitionDuration'], 0.5),
+          sticker: raw['sticker']?.toString() ?? '',
+          stickerPosition: StickerPosition.fromName(
+            raw['stickerPosition']?.toString(),
+          ),
+          freezeFrame: raw['freezeFrame'] == true,
+          freezeDuration: numOf(raw['freezeDuration'], 2),
+          noiseReduction: raw['noiseReduction'] == true,
+          animation: AnimationPreset.fromName(raw['animation']?.toString()),
         ),
       );
     }
@@ -183,6 +241,16 @@ class MmCutProject {
             start: numOf(raw['start'], 0),
             end: numOf(raw['end'], 0),
             text: raw['text']?.toString() ?? '',
+            words: [
+              if (raw['words'] is List)
+                for (final w in raw['words'] as List)
+                  if (w is Map && w['text'] is String)
+                    CaptionWord(
+                      text: w['text'] as String,
+                      start: numOf(w['start'], 0),
+                      end: numOf(w['end'], 0),
+                    ),
+            ],
           ),
         );
       }
@@ -199,10 +267,14 @@ class MmCutProject {
       exportHeight: height is num && height > 0 ? height.toInt() : 1920,
       fitMode: FitMode.fromName(map['fitMode']?.toString()),
       burnCaptions: map['burnCaptions'] == true,
+      captionStyle: CaptionStylePreset.fromName(
+        map['captionStyle']?.toString(),
+      ),
       selectedIndex: map['selectedIndex'] is num
           ? (map['selectedIndex']! as num).toInt().clamp(0, clips.length - 1)
           : 0,
       backgroundTrack: _decodeTrack(map['backgroundTrack']),
+      audioTracks: _decodeAudioTracks(map['audioTracks']),
     );
   }
 }
@@ -223,6 +295,35 @@ BackgroundTrack? _decodeTrack(Object? raw) {
     volume: v is num && v.isFinite ? cleanVolume(v.toDouble()) : 0.5,
     sourceDuration: dur,
   );
+}
+
+List<AudioTrack> _decodeAudioTracks(Object? raw) {
+  if (raw is! List) return const [];
+  final tracks = <AudioTrack>[];
+  for (var i = 0; i < raw.length; i++) {
+    final t = raw[i];
+    if (t is! Map) continue;
+    final path = t['sourcePath'];
+    if (path is! String || path.isEmpty) continue;
+    double numOf(Object? v, double f) =>
+        v is num && v.isFinite ? v.toDouble() : f;
+    final d = t['sourceDuration'];
+    tracks.add(
+      AudioTrack(
+        id: t['id'] is String ? t['id'] as String : 'track-${i + 1}',
+        name: t['name'] is String && (t['name'] as String).isNotEmpty
+            ? t['name'] as String
+            : path.split(RegExp(r'[/\\]')).last,
+        sourcePath: path,
+        kind: AudioTrackKind.fromName(t['kind']?.toString()),
+        volume: numOf(t['volume'], 0.5),
+        startOffset: numOf(t['startOffset'], 0),
+        loop: t['loop'] != false,
+        sourceDuration: d is num && d.isFinite && d > 0 ? d.toDouble() : null,
+      ),
+    );
+  }
+  return tracks;
 }
 
 /// Undo/redo history over project snapshots (deep copies).

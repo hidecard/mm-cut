@@ -18,11 +18,17 @@ import 'background_remove.dart';
 import 'export_executor.dart';
 import 'ffmpeg_export_executor_io.dart';
 import 'models.dart';
+import 'silence_cut.dart';
 import 'sidecar.dart';
 
 /// Locates sidecar binaries on this machine. All inputs are
 /// injectable so gating transitions are unit-testable without
 /// touching the real filesystem or environment.
+
+/// Android `nativeLibraryDir` from the platform channel (set once in
+/// `main()`); null on desktop / when the channel is unavailable.
+String? androidNativeLibraryDir;
+
 class SidecarLocator {
   SidecarLocator({
     Map<String, String>? environment,
@@ -30,7 +36,9 @@ class SidecarLocator {
     bool? isWindows,
     bool Function(String path)? fileExists,
     Map<SidecarTool, String> userPaths = const {},
-  }) : _environment = environment ?? Platform.environment,
+    String? nativeLibraryDir,
+  }) : _nativeLibraryDir = nativeLibraryDir,
+       _environment = environment ?? Platform.environment,
        _executableDir =
            executableDir ?? File(Platform.resolvedExecutable).parent.path,
        _isWindows = isWindows ?? Platform.isWindows,
@@ -42,6 +50,7 @@ class SidecarLocator {
   final bool _isWindows;
   final bool Function(String path) _fileExists;
   final Map<SidecarTool, String> _userPaths;
+  final String? _nativeLibraryDir;
 
   final Map<SidecarTool, String?> _cache = {};
 
@@ -55,6 +64,7 @@ class SidecarLocator {
       envPath: _environment[tool.envVar],
       sidecarDir: _environment[sidecarDirEnvVar],
       executableDir: _executableDir,
+      nativeLibraryDir: _nativeLibraryDir ?? androidNativeLibraryDir,
       pathEnv: _environment['PATH'],
     );
     String? found;
@@ -243,4 +253,18 @@ AutoCaptionJob createAutoCaptionJob(
     fileSize: _fileSizeIo,
     ffmpegMissingMessage: sidecarNotFoundMessage(SidecarTool.ffmpeg),
   );
+}
+
+/// Silence detector: real FFmpeg `silencedetect` when located.
+SilenceDetector createSilenceDetector(
+  SidecarLocator locator, {
+  ProcessStarter starter = ioProcessStarter,
+}) {
+  final exe = locator.locate(SidecarTool.ffmpeg);
+  if (exe == null) {
+    return UnavailableSilenceDetector(
+      sidecarNotFoundMessage(SidecarTool.ffmpeg),
+    );
+  }
+  return ProcessSilenceDetector(ffmpegPath: exe, starter: starter);
 }

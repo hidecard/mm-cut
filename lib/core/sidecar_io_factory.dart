@@ -8,8 +8,11 @@ import 'auto_caption.dart';
 import 'background_remove.dart';
 import 'sidecar.dart';
 import 'sidecar_io.dart';
+import 'silence_cut.dart';
 
 final SidecarLocator _locator = SidecarLocator();
+
+void setAndroidNativeLibraryDir(String? dir) => androidNativeLibraryDir = dir;
 
 WhisperRunner createDefaultWhisperRunner() => createWhisperRunner(_locator);
 
@@ -24,3 +27,6 @@ BackgroundRemoveJob createDefaultBackgroundRemoveJob() =>
     createBackgroundRemoveJob(_locator);
 
 AutoCaptionJob createDefaultAutoCaptionJob() => createAutoCaptionJob(_locator);
+
+SilenceDetector createDefaultSilenceDetector() =>
+    createSilenceDetector(_locator);

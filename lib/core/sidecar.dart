@@ -28,12 +28,14 @@ enum SidecarTool {
     envVar: 'MM_CUT_FFMPEG',
     label: 'FFmpeg',
     legacySubdir: 'ffmpeg',
+    androidLibName: 'libffmpeg.so',
   ),
   ffprobe(
     binaryName: 'ffprobe',
     envVar: 'MM_CUT_FFPROBE',
     label: 'ffprobe',
     legacySubdir: 'ffmpeg',
+    androidLibName: 'libffprobe.so',
   ),
   whisperCli(
     binaryName: 'whisper-cli',
@@ -41,16 +43,19 @@ enum SidecarTool {
     label: 'Whisper runner (whisper.cpp)',
     // Older whisper.cpp builds named the CLI `main`.
     aliases: ['whisper-cpp'],
+    androidLibName: 'libwhisper_cli.so',
   ),
   mattingRunner(
     binaryName: 'mm-cut-matting',
     envVar: 'MM_CUT_MATTING_RUNNER',
     label: 'Matting runner (ONNX)',
+    androidLibName: 'libmm_cut_matting.so',
   ),
   ttsRunner(
     binaryName: 'mm-cut-tts',
     envVar: 'MM_CUT_TTS_RUNNER',
     label: 'TTS runner (ONNX)',
+    androidLibName: 'libmm_cut_tts.so',
   );
 
   const SidecarTool({
@@ -59,6 +64,7 @@ enum SidecarTool {
     required this.label,
     this.aliases = const [],
     this.legacySubdir,
+    required this.androidLibName,
   });
 
   /// Canonical executable name without extension.
@@ -79,6 +85,12 @@ enum SidecarTool {
   /// `sidecars/` layout).
   final String? legacySubdir;
 
+  /// Android jniLibs name: sidecar executables ship renamed `lib*.so`
+  /// under `jniLibs/arm64-v8a/` so install extracts them (with
+  /// `extractNativeLibs=true`) into `nativeLibraryDir`, the one
+  /// app-owned location Android 10+ lets an untrusted app exec from.
+  final String androidLibName;
+
   List<String> get names => [binaryName, ...aliases];
 }
 
@@ -93,6 +105,7 @@ List<String> sidecarCandidatePaths({
   String? envPath,
   String? sidecarDir,
   String? executableDir,
+  String? nativeLibraryDir,
   String? pathEnv,
 }) {
   final sep = isWindows ? '\\' : '/';
@@ -118,6 +131,10 @@ List<String> sidecarCandidatePaths({
   add(userPath);
   add(envPath);
   addDir(sidecarDir);
+  // Android bundled sidecars (jniLibs lib*.so in nativeLibraryDir).
+  if (nativeLibraryDir != null && nativeLibraryDir.trim().isNotEmpty) {
+    add(join(nativeLibraryDir.trim(), tool.androidLibName));
+  }
   if (executableDir != null && executableDir.isNotEmpty) {
     addDir(join(executableDir, 'sidecars'));
     final legacy = tool.legacySubdir;

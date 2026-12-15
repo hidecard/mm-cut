@@ -70,6 +70,172 @@ enum ClipKind {
 double cleanImageDuration(double v) =>
     v.isFinite ? v.clamp(0.5, 60.0).toDouble() : 3.0;
 
+/// Transition into a clip from the previous clip, rendered in export
+/// with FFmpeg `xfade` (video) + `acrossfade` (audio). The overlap
+/// shrinks total timeline duration by the transition duration;
+/// caption cue times and the music trim use that adjusted timeline.
+enum TransitionType {
+  none('None', ''),
+  fade('Fade', 'fade'),
+  dissolve('Dissolve', 'dissolve'),
+  slide('Slide', 'slideleft');
+
+  const TransitionType(this.label, this.xfadeName);
+  final String label;
+
+  /// FFmpeg xfade transition name (empty for none).
+  final String xfadeName;
+
+  static TransitionType fromName(String? name) => TransitionType.values
+      .firstWhere((t) => t.name == name, orElse: () => TransitionType.none);
+}
+
+double cleanTransitionDuration(double v) =>
+    v.isFinite ? v.clamp(0.0, 2.0).toDouble() : 0.0;
+
+/// Where a sticker (emoji/text) is burned into the export frame.
+enum StickerPosition {
+  topRight('Top right'),
+  topLeft('Top left'),
+  bottomRight('Bottom right'),
+  center('Center');
+
+  const StickerPosition(this.label);
+  final String label;
+
+  static StickerPosition fromName(String? name) =>
+      StickerPosition.values.firstWhere(
+        (p) => p.name == name,
+        orElse: () => StickerPosition.topRight,
+      );
+}
+
+/// Built-in sticker presets. Emoji rendering in export depends on
+/// the system font having colour-emoji glyphs; plain-text stickers
+/// always render. The preview shows them as text either way.
+const List<String> stickerPresets = [
+  '⭐',
+  '❤️',
+  '🔥',
+  '👍',
+  '🎉',
+  '😂',
+  '💯',
+  '✨',
+];
+
+/// Basic text templates: applying one sets the clip text overlay to
+/// the sample, which the user then edits. No fake styling claims —
+/// export drawtext style is the same for all templates.
+const List<({String label, String text})> textTemplates = [
+  (label: 'Title', text: '✨ My Title ✨'),
+  (label: 'Day vlog', text: 'Day 1 — My Vlog'),
+  (label: 'Quote', text: '“Never give up”'),
+  (label: 'Thanks', text: 'Thanks for watching! 🙏'),
+  (label: 'Subscribe', text: 'Subscribe for more ▶'),
+];
+
+double cleanFreezeDuration(double v) =>
+    v.isFinite ? v.clamp(0.5, 10.0).toDouble() : 2.0;
+
+/// Basic keyframe-style animation preset per clip, rendered in
+/// export with FFmpeg `zoompan` (slow zoom across the whole clip).
+/// This is a preset, not a free keyframe editor — the UI says so.
+enum AnimationPreset {
+  none('None'),
+  zoomIn('Zoom in'),
+  zoomOut('Zoom out');
+
+  const AnimationPreset(this.label);
+  final String label;
+
+  static AnimationPreset fromName(String? name) => AnimationPreset.values
+      .firstWhere((a) => a.name == name, orElse: () => AnimationPreset.none);
+}
+
+/// Caption burn-in style presets (size / colour / position).
+/// [forceStyle] is the ASS `force_style` value for FFmpeg's
+/// `subtitles` filter (colours are ASS `&HAABBGGRR`); the preview
+/// fields approximate the same look in the editor. Export is the
+/// reference render.
+enum CaptionStylePreset {
+  classic(
+    'Classic',
+    forceStyle:
+        'FontSize=18,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=2,Bold=0,Alignment=2,MarginV=24',
+    previewFontSize: 16,
+    previewColorArgb: 0xFFFFFFFF,
+    previewBold: false,
+    position: CaptionPosition.bottom,
+  ),
+  largeYellow(
+    'Large yellow',
+    forceStyle:
+        'FontSize=24,PrimaryColour=&H0000FFFF,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=2,Bold=1,Alignment=2,MarginV=32',
+    previewFontSize: 22,
+    previewColorArgb: 0xFFFFFF00,
+    previewBold: true,
+    position: CaptionPosition.bottom,
+  ),
+  topWhite(
+    'Top white',
+    forceStyle:
+        'FontSize=16,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=2,Bold=0,Alignment=8,MarginV=24',
+    previewFontSize: 14,
+    previewColorArgb: 0xFFFFFFFF,
+    previewBold: false,
+    position: CaptionPosition.top,
+  ),
+  centerCyan(
+    'Center cyan',
+    forceStyle:
+        'FontSize=22,PrimaryColour=&H00FFE500,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=3,Bold=1,Alignment=5,MarginV=0',
+    previewFontSize: 20,
+    previewColorArgb: 0xFF00E5FF,
+    previewBold: true,
+    position: CaptionPosition.center,
+  ),
+  karaoke(
+    'Karaoke (word highlight)',
+    forceStyle:
+        'FontSize=22,PrimaryColour=&H0000FFFF,SecondaryColour=&HFFFFFF,'
+        'OutlineColour=&H80000000,BorderStyle=1,Outline=2,Bold=1,'
+        'Alignment=2,MarginV=32',
+    previewFontSize: 20,
+    previewColorArgb: 0xFFFFFF00,
+    previewBold: true,
+    position: CaptionPosition.bottom,
+  );
+
+  const CaptionStylePreset(
+    this.label, {
+    required this.forceStyle,
+    required this.previewFontSize,
+    required this.previewColorArgb,
+    required this.previewBold,
+    required this.position,
+  });
+
+  final String label;
+  final String forceStyle;
+  final double previewFontSize;
+  final int previewColorArgb;
+  final bool previewBold;
+  final CaptionPosition position;
+
+  static CaptionStylePreset fromName(String? name) =>
+      CaptionStylePreset.values.firstWhere(
+        (s) => s.name == name,
+        orElse: () => CaptionStylePreset.classic,
+      );
+}
+
+enum CaptionPosition { top, center, bottom }
+
 /// Normalize a rotation to 0/90/180/270 degrees clockwise.
 int cleanRotation(int v) => ((v % 360) + 360) % 360 ~/ 90 * 90;
 
@@ -99,7 +265,17 @@ class Clip {
     this.flipH = false,
     this.flipV = false,
     this.reversed = false,
+    this.transitionIn = TransitionType.none,
+    double transitionDuration = 0.5,
+    this.sticker = '',
+    this.stickerPosition = StickerPosition.topRight,
+    this.freezeFrame = false,
+    double freezeDuration = 2,
+    this.noiseReduction = false,
+    this.animation = AnimationPreset.none,
   }) : speed = cleanSpeed(speed),
+       transitionDuration = cleanTransitionDuration(transitionDuration),
+       freezeDuration = cleanFreezeDuration(freezeDuration),
        imageDuration = cleanImageDuration(imageDuration),
        rotationDeg = cleanRotation(rotationDeg),
        volume = cleanVolume(volume),
@@ -165,7 +341,32 @@ class Clip {
   /// are heavy — the UI says so honestly.
   bool reversed;
 
+  /// Transition from the previous clip into this one (ignored on
+  /// the first clip). Overlap = [transitionDuration], clamped at
+  /// export/timeline math so it never eats a whole clip.
+  TransitionType transitionIn;
+  double transitionDuration;
+
+  /// Emoji/text sticker burned into export (empty = none).
+  String sticker;
+  StickerPosition stickerPosition;
+
+  /// Freeze the first frame of the trim window for
+  /// [freezeDuration] seconds (silent; music can cover it).
+  /// Timeline duration becomes [freezeDuration] when on.
+  bool freezeFrame;
+  double freezeDuration;
+
+  /// Denoise this clip's audio in export (FFmpeg `afftdn`).
+  /// No effect on silent/image/frozen clips (generated silence).
+  bool noiseReduction;
+
+  /// Zoom in/out animation preset across the clip (export
+  /// `zoompan`, preview scale). Basic keyframe preset only.
+  AnimationPreset animation;
+
   bool get isImage => kind == ClipKind.image;
+  bool get isFrozen => freezeFrame && !isImage;
 
   double get effectiveSpeed => cleanSpeed(speed);
   double get effectiveVolume => cleanVolume(volume);
@@ -179,6 +380,8 @@ class Clip {
 
   double get duration => isImage
       ? cleanImageDuration(imageDuration)
+      : isFrozen
+      ? cleanFreezeDuration(freezeDuration)
       : sourceWindow / effectiveSpeed;
 
   bool get isDemo => sourcePath.startsWith('demo://');
@@ -201,6 +404,14 @@ class Clip {
     bool? flipH,
     bool? flipV,
     bool? reversed,
+    TransitionType? transitionIn,
+    double? transitionDuration,
+    String? sticker,
+    StickerPosition? stickerPosition,
+    bool? freezeFrame,
+    double? freezeDuration,
+    bool? noiseReduction,
+    AnimationPreset? animation,
   }) {
     return Clip(
       id: id ?? this.id,
@@ -222,8 +433,29 @@ class Clip {
       flipH: flipH ?? this.flipH,
       flipV: flipV ?? this.flipV,
       reversed: reversed ?? this.reversed,
+      transitionIn: transitionIn ?? this.transitionIn,
+      transitionDuration: transitionDuration ?? this.transitionDuration,
+      sticker: sticker ?? this.sticker,
+      stickerPosition: stickerPosition ?? this.stickerPosition,
+      freezeFrame: freezeFrame ?? this.freezeFrame,
+      freezeDuration: freezeDuration ?? this.freezeDuration,
+      noiseReduction: noiseReduction ?? this.noiseReduction,
+      animation: animation ?? this.animation,
     );
   }
+}
+
+/// One word with real timing from whisper token offsets (karaoke).
+/// Never invented: only present when whisper `-ojf` token data exists.
+class CaptionWord {
+  CaptionWord({required this.text, required double start, required double end})
+    : start = start.isFinite && start > 0 ? start : 0,
+      end = end.isFinite && end > 0 ? end : 0 {
+    if (this.end < this.start) this.end = this.start;
+  }
+  final String text;
+  double start;
+  double end;
 }
 
 /// One caption/subtitle cue on the project timeline (seconds).
@@ -233,7 +465,9 @@ class CaptionCue {
     required double start,
     required double end,
     required this.text,
-  }) : start = start.isFinite && start > 0 ? start : 0,
+    List<CaptionWord>? words,
+  }) : words = words ?? const [],
+       start = start.isFinite && start > 0 ? start : 0,
        end = end.isFinite && end > 0 ? end : 0 {
     if (this.end < this.start) {
       final t = this.start;
@@ -246,6 +480,9 @@ class CaptionCue {
   double start;
   double end;
   String text;
+
+  /// Word-level timing for karaoke burn-in (empty when unavailable).
+  final List<CaptionWord> words;
 
   bool contains(double t) => t.isFinite && t >= start && t < end;
 }
@@ -277,6 +514,60 @@ class BackgroundTrack {
   );
 }
 
+enum AudioTrackKind {
+  music('Music'),
+  voice('Voice');
+
+  const AudioTrackKind(this.label);
+  final String label;
+  static AudioTrackKind fromName(String? n) =>
+      n == 'voice' ? AudioTrackKind.voice : AudioTrackKind.music;
+}
+
+double cleanStartOffset(double v) =>
+    v.isFinite ? v.clamp(0.0, 3600.0).toDouble() : 0.0;
+
+/// One extra audio track (music or voice-over) mixed in export with
+/// `amix`; [startOffset] delays it on the timeline (`adelay`).
+class AudioTrack {
+  AudioTrack({
+    required this.id,
+    required this.name,
+    required this.sourcePath,
+    this.kind = AudioTrackKind.music,
+    double volume = 0.5,
+    double startOffset = 0,
+    this.loop = true,
+    this.sourceDuration,
+  }) : volume = cleanVolume(volume),
+       startOffset = cleanStartOffset(startOffset);
+
+  final String id;
+  final String name;
+  final String sourcePath;
+  final AudioTrackKind kind;
+  double volume;
+  double startOffset;
+  bool loop;
+  final double? sourceDuration;
+
+  AudioTrack copyWith({
+    double? volume,
+    double? startOffset,
+    bool? loop,
+    AudioTrackKind? kind,
+  }) => AudioTrack(
+    id: id,
+    name: name,
+    sourcePath: sourcePath,
+    kind: kind ?? this.kind,
+    volume: volume ?? this.volume,
+    startOffset: startOffset ?? this.startOffset,
+    loop: loop ?? this.loop,
+    sourceDuration: sourceDuration,
+  );
+}
+
 class ExportSettings {
   const ExportSettings({
     this.width = 1080,
@@ -285,7 +576,9 @@ class ExportSettings {
     this.videoBitrateKbps = 8000,
     this.fitMode = FitMode.pad,
     this.burnCaptions = false,
+    this.captionStyle = CaptionStylePreset.classic,
     this.backgroundTrack,
+    this.audioTracks = const [],
   });
 
   final int width;
@@ -299,8 +592,28 @@ class ExportSettings {
   /// only references its path.
   final bool burnCaptions;
 
+  /// Burn-in caption style preset (size/colour/position).
+  final CaptionStylePreset captionStyle;
+
   /// Optional background music mixed under clip audio in export.
   final BackgroundTrack? backgroundTrack;
+
+  /// Extra music/voice tracks with start offset + volume (multi-track).
+  final List<AudioTrack> audioTracks;
+
+  /// All extra tracks to mix: legacy background track first, then
+  /// [audioTracks]. Empty-path tracks are dropped at export.
+  List<AudioTrack> get effectiveAudioTracks => [
+    if (backgroundTrack != null)
+      AudioTrack(
+        id: 'background',
+        name: backgroundTrack!.name,
+        sourcePath: backgroundTrack!.sourcePath,
+        volume: backgroundTrack!.volume,
+        sourceDuration: backgroundTrack!.sourceDuration,
+      ),
+    ...audioTracks,
+  ];
 
   /// Mm Cut never adds a watermark — that is the point of the project.
   bool get watermark => false;

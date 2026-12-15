@@ -27,7 +27,8 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 | Background remove | U²-Net portable (u2netp, ONNX) | 4,574,861 B | Apache-2.0 / MIT | **Pinned** (below); salient-object matting |
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
-| AI voice (Burmese) | Apache-licensed Burmese TTS via sherpa-onnx | ~60 MB | Apache-2.0 (target) | Required for public builds |
+| AI voice (Burmese) | Nara Mini v1 (Kokoro-based, 4 voices, per-voice ONNX packages) | 173,121,142 B (Shoon) | Apache-2.0 | **Shoon pinned** (below); other voices pin after own verification |
+| AI voice (Burmese) | Piper Burmese voice | — | — | No official Burmese Piper voice found (checked 2026-12-15); community checkpoint is CC BY-SA + unintelligible, not used |
 | AI voice (Burmese) | Meta MMS-TTS `mms-tts-mya` | ~57 MB | **CC BY-NC 4.0** | **Non-commercial**: personal testing only, never the default in a public/commercial build |
 
 ## License rules
@@ -60,7 +61,9 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 | U²-Net portable `u2netp.onnx` | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx | 4,574,861 B | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | Apache-2.0 (U-2-Net LICENSE) / MIT (rembg LICENSE.txt) | 2026-12-15: downloaded, ONNX protobuf header checked, hashed, both licenses read firsthand; matting smoke test **not run** — no onnxruntime in the dev VM or its local package cache, stated plainly rather than faked |
 
-Attribution: OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
+| Nara Mini v1 voice `nara-mini-1-shoon.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara | 173,121,142 B | `e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4` | Apache-2.0 (LICENSE read firsthand; NOTICE: Nara contributors, Kokoro by hexgrad, VoxCPM2 by OpenBMB — attribution must be preserved) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke test **not run** — no ONNX TTS runner in the dev VM, stated plainly rather than faked |
+
+Attribution: Nara Mini v1 by Nara contributors (Apache-2.0, https://naraaudio.app), adapted from Kokoro; OpenAI Whisper (MIT), ggml conversion by whisper.cpp;
 U-2-Net (Apache-2.0), ONNX model hosted by rembg (MIT).
 (ggerganov). The model file is downloaded by the user through the
 model manager; it is never committed to this repo.
@@ -76,7 +79,7 @@ model manager; it is never committed to this repo.
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **Whisper base and u2netp are installable** (pinned above); every other entry
+- **Whisper base, u2netp and Nara Mini Shoon are installable** (pinned above); every other entry
   still needs its real download URL, SHA-256 and exact size pinned
   from a verified source first. Until then those panels show the
   reason and keep install disabled.
@@ -94,6 +97,15 @@ model manager; it is never committed to this repo.
   picker, Remove gated on model installed + runner available. The
   ONNX runtime sidecar is **not bundled yet**, so in-app removal
   stays honestly disabled until packaging lands.
+- AI-voice pipeline groundwork is in (`lib/core/ai_voice.dart`,
+  `rust_core/src/ai_voice.rs`): conservative Burmese text
+  normalization (punctuation mapping, long digit-run spelling; short
+  numbers left for the Nara frontend's own Burmese number reading),
+  sentence splitting, TTS runner abstraction, voice-WAV → timeline
+  clip with probed (never guessed) duration, text + voice picker UI
+  gated on model installed + runner available. No cloud TTS endpoint
+  is used. The ONNX TTS sidecar is **not bundled yet**, so in-app
+  synthesis stays honestly disabled until packaging lands.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

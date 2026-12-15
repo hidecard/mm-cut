@@ -62,10 +62,15 @@ possible); AI panels never fake a result.
 
 ## Stage 5 — AI voice (on-device, Burmese first)
 
-- [ ] Offline Burmese TTS via sherpa-onnx with an Apache/MIT-licensed voice
-      for public builds (MMS-TTS is CC BY-NC — personal testing only)
-- [ ] Text → voice-over track on the timeline; speed/pitch controls
-- [ ] English voices
+- [x] Offline Burmese TTS model pinned: Nara Mini v1 Shoon voice
+      (Apache-2.0, verified download + SHA-256; MMS-TTS stays CC BY-NC
+      personal-testing only). Other 3 Nara voices pin after own
+      verification. No official Burmese Piper voice exists.
+- [x] Text normalization (Burmese punctuation/digits), TTS runner
+      abstraction, voice-WAV → timeline clip plan, gated UI panel;
+      synthesis smoke test not run (no ONNX TTS runner in dev VM)
+- [ ] Bundle ONNX TTS sidecar (sherpa-onnx/Nara frontend) + in-app
+      synthesis; speed/pitch controls; English voices
 
 ## Stage 6 — Editor depth
 

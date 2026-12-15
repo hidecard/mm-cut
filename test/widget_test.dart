@@ -53,8 +53,10 @@ void main() {
   testWidgets('many clips scroll instead of overflowing', (tester) async {
     await pumpAt(tester, const Size(390, 844), Brightness.light);
     for (var i = 0; i < 12; i++) {
-      await tester.tap(find.byTooltip('Add demo clip'));
-      await tester.pump();
+      await tester.tap(find.byTooltip('Add clip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add demo clip').last);
+      await tester.pumpAndSettle();
     }
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Demo clip'), findsWidgets);

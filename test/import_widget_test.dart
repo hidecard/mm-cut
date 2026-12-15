@@ -40,7 +40,9 @@ void main() {
       picker: FakePicker(MediaSource(path: '/tmp/holiday.mp4')),
       probe: FakeProbe(42),
     );
-    await tester.tap(find.byTooltip('Import video'));
+    await tester.tap(find.byTooltip('Add clip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import video').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('holiday.mp4'), findsWidgets);
@@ -54,7 +56,9 @@ void main() {
       picker: FakePicker(MediaSource(path: '/tmp/mystery.mkv')),
       probe: FakeProbe(null),
     );
-    await tester.tap(find.byTooltip('Import video'));
+    await tester.tap(find.byTooltip('Add clip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import video').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('Could not read the duration'), findsOneWidget);
@@ -67,7 +71,9 @@ void main() {
 
   testWidgets('cancelled pick changes nothing', (tester) async {
     await pumpEditor(tester, picker: FakePicker(null), probe: FakeProbe(10));
-    await tester.tap(find.byTooltip('Import video'));
+    await tester.tap(find.byTooltip('Add clip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import video').last);
     await tester.pump();
     expect(find.textContaining('Demo clip 1'), findsWidgets);
     expect(tester.takeException(), isNull);

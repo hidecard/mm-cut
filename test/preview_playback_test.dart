@@ -101,7 +101,9 @@ Future<void> _pumpEditor(WidgetTester tester, FakePreviewPlayer player) async {
     ),
   );
   await tester.pump();
-  await tester.tap(find.byTooltip('Import video'));
+  await tester.tap(find.byTooltip('Add clip'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Import video').last);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 }

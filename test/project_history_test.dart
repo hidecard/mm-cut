@@ -266,8 +266,10 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Add demo clip'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Add clip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add demo clip').last);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Demo clip 4'), findsWidgets);
 
     await tester.tap(find.byTooltip('Undo (Ctrl+Z)'));

@@ -60,8 +60,12 @@ all. Native cargokit linking is verified by these CI builds.
   (`lib/core/ffmpeg_export_executor_io.dart`). Mm Cut does **not**
   bundle an FFmpeg binary yet — see the licensing note below. The
   locator searches, in order: user-configured path, `MM_CUT_FFMPEG` /
-  `MM_CUT_FFPROBE` environment variables, a bundled sidecar next to the
-  executable (`ffmpeg/ffmpeg`, `ffmpeg`), then `PATH`. Without FFmpeg
+  `MM_CUT_FFPROBE` environment variables, `MM_CUT_SIDECAR_DIR`, a
+  bundled sidecar next to the executable (`sidecars/ffmpeg`, legacy
+  `ffmpeg/ffmpeg`, `ffmpeg`), then `PATH`. The same unified locator
+  finds `whisper-cli`, `mm-cut-matting` and `mm-cut-tts` — see
+  [sidecars.md](sidecars.md) for the full table, env vars and CI
+  packaging. Without FFmpeg
   the Export panel says so plainly and nothing is exported. Web cannot
   run local processes, so web export is honestly unavailable.
 - **FFmpeg licensing (read before bundling):** FFmpeg itself is

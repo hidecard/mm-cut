@@ -25,7 +25,9 @@ possible); AI panels never fake a result.
 - [x] MKV/WebM/MP3 probing via ffprobe when installed (container parser
       first for MP4/MOV/WAV); thumbnail/waveform extraction builders +
       executor ready, timeline UI wiring remains
-- [ ] Photo/audio import; timeline thumbnails + waveform UI
+- [x] Timeline thumbnails + waveform UI (real FFmpeg frame/waveform
+      when located, honest placeholder otherwise)
+- [ ] Photo/audio import
 - [x] FFmpeg export execution with real progress + cancellation (native;
       uses installed FFmpeg — bundled binary waits on the LGPL/GPL
       licensing choice in docs/building.md; web honestly unavailable)
@@ -42,7 +44,13 @@ possible); AI panels never fake a result.
 - [x] Pipeline groundwork: 16 kHz WAV extraction plan, whisper runner
       abstraction, JSON → cue parsing, language picker, gated Generate
       button; whisper.cpp smoke transcription verified in dev VM
-- [ ] Bundle whisper sidecar binary per platform + in-app transcription
+- [x] Unified sidecar locator + runner auto-wiring (env override /
+      `MM_CUT_SIDECAR_DIR` / bundled `sidecars/` / PATH); CI builds
+      pinned whisper.cpp v1.9.6 sidecar for Windows/Linux/macOS on
+      release tags (first tag run to prove; Android jniLibs route
+      deferred — docs/sidecars.md)
+- [ ] Bundle whisper sidecar into desktop app packages + verify
+      in-app transcription on a real device
 - [ ] Whisper / sherpa-onnx inference in the Rust core
 - [ ] Burmese + English, word-level timing, editable cues, caption styles
 - [ ] Model choice: base (fast) vs small (better Burmese); honest accuracy
@@ -55,7 +63,12 @@ possible); AI panels never fake a result.
       matting runner abstraction, alpha-composite plan
       (transparent/blur/color), style picker, gated Remove button;
       matting smoke test not run (no onnxruntime in dev VM)
-- [ ] Bundle ONNX runtime sidecar per platform + in-app removal
+- [x] ONNX runner crate skeleton (`tools/mm-cut-onnx-runner`,
+      mm-cut-matting/mm-cut-tts, pure processing math tested,
+      inference behind opt-in `ort` feature; decision vs sherpa-onnx
+      in docs/sidecars.md)
+- [ ] Verify `ort` inference end-to-end + bundle ONNX sidecar per
+      platform + in-app removal
 - [ ] MediaPipe selfie segmentation for live preview
 - [ ] ONNX matting (e.g. MODNet) for quality export
 - [ ] Replace with color / image / blur; edge feathering
@@ -69,7 +82,7 @@ possible); AI panels never fake a result.
 - [x] Text normalization (Burmese punctuation/digits), TTS runner
       abstraction, voice-WAV → timeline clip plan, gated UI panel;
       synthesis smoke test not run (no ONNX TTS runner in dev VM)
-- [ ] Bundle ONNX TTS sidecar (sherpa-onnx/Nara frontend) + in-app
+- [ ] Verify `ort` TTS inference + bundle ONNX TTS sidecar + in-app
       synthesis; speed/pitch controls; English voices
 
 ## Stage 6 — Editor depth

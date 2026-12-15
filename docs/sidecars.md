@@ -1,0 +1,66 @@
+# Sidecar packaging
+
+Mm Cut runs its heavy engines as **local sidecar processes** — no API
+key, no server, no per-use fee. The app locates every tool the same
+way (`lib/core/sidecar.dart`, mirrored in `rust_core/src/sidecar.rs`):
+
+1. user-configured path
+2. per-tool environment override
+3. `MM_CUT_SIDECAR_DIR` (one folder holding every sidecar)
+4. bundled `sidecars/` folder next to the app executable
+   (legacy `ffmpeg/` subfolder still checked for FFmpeg/ffprobe),
+   then the executable folder itself
+5. `PATH`
+
+When a binary is found, the matching panel's Generate button enables
+automatically (model must also be installed). When it is not, the
+panel names the exact environment variable to set. Nothing is faked.
+
+| Tool | Binary | Env override | Status |
+|---|---|---|---|
+| FFmpeg | `ffmpeg` | `MM_CUT_FFMPEG` | user-installed; bundling waits on LGPL/GPL choice (building.md) |
+| ffprobe | `ffprobe` | `MM_CUT_FFPROBE` | same as FFmpeg |
+| Whisper (auto captions) | `whisper-cli` | `MM_CUT_WHISPER_CLI` | CI builds pinned whisper.cpp **v1.9.6** (MIT) for Windows/Linux/macOS on release tags, attached as `mm-cut-sidecars-<os>-<tag>.zip` containing `sidecars/whisper-cli` + license |
+| Matting (background removal) | `mm-cut-matting` | `MM_CUT_MATTING_RUNNER` | runner crate skeleton in `tools/mm-cut-onnx-runner/`; inference behind `ort` feature, not yet verified end-to-end |
+| TTS (Burmese voice) | `mm-cut-tts` | `MM_CUT_TTS_RUNNER` | same crate; same status |
+
+## ONNX runner decision: tiny Rust runner (`ort`) over sherpa-onnx prebuilt
+
+Evaluated 2026-12-15:
+
+- **sherpa-onnx prebuilt** is a capable offline ASR/TTS stack, but
+  Mm Cut's two ONNX jobs are not its shapes: u2netp matting is a
+  plain image→mask model (not ASR/TTS), and the pinned Nara Mini
+  voice is a custom Kokoro-based package (`encoder.onnx` +
+  `decoder.onnx` + `voice.json`), not a sherpa-onnx TTS model layout.
+  Shipping sherpa-onnx would still leave both jobs needing custom
+  glue, plus a large extra runtime.
+- **Tiny Rust runner with `ort`** (ONNX Runtime, MIT; `ort` crate
+  MIT/Apache-2.0) serves both jobs from one small crate we control,
+  reuses the project's Rust toolchain, and keeps argument shapes
+  identical to what the Dart core already builds. Caveat, verified
+  firsthand: `ort` is still pre-release (pinned exactly
+  `=2.0.0-rc.15`), so it stays behind an opt-in cargo feature until
+  inference is verified end-to-end; the default build is pure-std
+  (arg parsing, u2netp resize/normalize/mask math, WAV writing —
+  unit-tested) and the binaries **refuse honestly** without the
+  feature instead of faking output.
+
+## Android
+
+No sidecar job for Android yet: apps cannot freely exec bundled
+binaries from arbitrary paths, so whisper/ONNX on Android needs the
+jniLibs/native-library route (or the Rust core via cargokit), which
+is a separate packaging step. Desktop sidecars come first; Android
+panels keep showing the honest reason until then.
+
+## What CI still has to prove
+
+- First tag run of `build-sidecars`: whisper.cpp v1.9.6 static build
+  on Windows/Linux/macOS and the release-asset attach step.
+- A bundled `sidecars/whisper-cli` next to a real desktop build
+  enabling Auto Caption Generate with the pinned model (the locator
+  + runner path is already smoke-tested locally with a real
+  whisper-cli and the pinned ggml-base model).
+- `ort`-feature inference for matting + TTS, then bundling those
+  binaries the same way.

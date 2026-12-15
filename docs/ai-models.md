@@ -87,16 +87,22 @@ model manager; it is never committed to this repo.
   `rust_core/src/auto_caption.rs`): FFmpeg 16 kHz mono WAV extraction
   plan, whisper.cpp runner abstraction, JSON → cue parsing, language
   picker, Generate gated on model installed + runner available. The
-  whisper sidecar binary is **not bundled yet**, so in-app
-  transcription stays honestly disabled until packaging lands.
+  unified sidecar locator (`docs/sidecars.md`) enables the real
+  whisper-cli runner automatically when the binary is present
+  (bundled `sidecars/`, `MM_CUT_WHISPER_CLI`, `MM_CUT_SIDECAR_DIR`
+  or PATH); CI builds pinned whisper.cpp v1.9.6 for
+  Windows/Linux/macOS on release tags. Without the binary the panel
+  names the env var and stays honestly disabled.
 - Background-removal pipeline groundwork is in
   (`lib/core/background_remove.dart`,
   `rust_core/src/background_remove.rs`): FFmpeg frame-extraction plan,
   ONNX matting runner abstraction, alpha-composite plan
   (transparent ProRes 4444 / blurred / solid color), background-style
   picker, Remove gated on model installed + runner available. The
-  ONNX runtime sidecar is **not bundled yet**, so in-app removal
-  stays honestly disabled until packaging lands.
+  `mm-cut-matting` runner crate skeleton is in
+  `tools/mm-cut-onnx-runner/` (inference behind the opt-in `ort`
+  feature, not yet verified end-to-end), so in-app removal stays
+  honestly disabled until that verification + bundling lands.
 - AI-voice pipeline groundwork is in (`lib/core/ai_voice.dart`,
   `rust_core/src/ai_voice.rs`): conservative Burmese text
   normalization (punctuation mapping, long digit-run spelling; short
@@ -104,8 +110,9 @@ model manager; it is never committed to this repo.
   sentence splitting, TTS runner abstraction, voice-WAV → timeline
   clip with probed (never guessed) duration, text + voice picker UI
   gated on model installed + runner available. No cloud TTS endpoint
-  is used. The ONNX TTS sidecar is **not bundled yet**, so in-app
-  synthesis stays honestly disabled until packaging lands.
+  is used. The `mm-cut-tts` runner shares the same skeleton crate
+  and status, so in-app synthesis stays honestly disabled until
+  inference verification + bundling lands.
 - Still planned: resumable downloads, storage-usage display, wiring the
   app-support directory per platform. Models live outside project files;
   deleting a model never deletes a project.

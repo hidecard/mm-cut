@@ -113,6 +113,41 @@ fn pinned_spec(
 
 pub fn model_catalog() -> Vec<ModelSpec> {
     vec![
+        // Burmese fine-tune of OpenAI Whisper base by myandev
+        // (myandev/Whisper-Base-ASR, Apache-2.0), converted to ggml
+        // + q5_0 by Mm Cut, hosted on the models-v1 release.
+        // Recommended/default for Burmese captions. Smoke
+        // 2026-12-15: near-exact on 2.15s synthesized Burmese;
+        // human speech untested. Attribution: myandev + OpenAI
+        // Whisper (MIT). See docs/ai-models.md.
+        pinned_spec(
+            "whisper-burmese-base-q5",
+            AiJobKind::AutoCaption,
+            "Whisper Burmese base q5 (recommended for Burmese)",
+            "ggml-burmese-base-q5_0.bin",
+            55,
+            "Apache-2.0 (fine-tune) / MIT (OpenAI Whisper)",
+            true,
+            "https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-base-q5_0.bin",
+            "3ba2d84d5a512c4e391ec45cd50d07d14ffd4b48760e0ab06dd4fcdd3377319e",
+            55_295_450,
+        ),
+        // Burmese fine-tune of OpenAI Whisper small by thantzinphyo
+        // (thantzinphyo/Whisper-Small-ASR, Apache-2.0), converted
+        // + q5_0 by Mm Cut, hosted on models-v1. Smoke 2026-12-15:
+        // exact on 2.15s synthesized Burmese; human untested.
+        pinned_spec(
+            "whisper-burmese-small-q5",
+            AiJobKind::AutoCaption,
+            "Whisper Burmese small q5 (best Burmese quality, slower)",
+            "ggml-burmese-small-q5_0.bin",
+            175,
+            "Apache-2.0 (fine-tune) / MIT (OpenAI Whisper)",
+            true,
+            "https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-small-q5_0.bin",
+            "bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f",
+            175_209_680,
+        ),
         // Pinned 2026-12-15 from the official whisper.cpp model host and
         // verified firsthand: 147,951,465 bytes, ggml magic, SHA-256
         // below, HF repo card license MIT. See docs/ai-models.md.
@@ -130,12 +165,13 @@ pub fn model_catalog() -> Vec<ModelSpec> {
         ),
         // Pinned 2026-12-15 from the official whisper.cpp model host and
         // verified firsthand: 487,601,967 bytes, ggml magic, SHA-256
-        // below, HF repo card license MIT. Optional Burmese upgrade;
-        // base stays default. See docs/ai-models.md.
+        // below, HF repo card license MIT. Multilingual option;
+        // stock Burmese unusable in smoke — fine-tunes above are
+        // the Burmese picks. See docs/ai-models.md.
         pinned_spec(
             "whisper-small",
             AiJobKind::AutoCaption,
-            "Whisper small (better Burmese accuracy, slower)",
+            "Whisper small (multilingual, slower)",
             "ggml-small.bin",
             488,
             "MIT",
@@ -528,6 +564,36 @@ mod tests {
     }
 
     #[test]
+    fn burmese_whisper_fine_tunes_are_pinned() {
+        for (id, size, sha) in [
+            (
+                "whisper-burmese-base-q5",
+                55_295_450,
+                "3ba2d84d5a512c4e391ec45cd50d07d14ffd4b48760e0ab06dd4fcdd3377319e",
+            ),
+            (
+                "whisper-burmese-small-q5",
+                175_209_680,
+                "bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f",
+            ),
+        ] {
+            let m = model_catalog().into_iter().find(|m| m.id == id).unwrap();
+            assert!(m.installable(), "{id}");
+            assert_eq!(m.size_bytes, Some(size), "{id}");
+            assert_eq!(m.sha256, Some(sha), "{id}");
+            assert!(m
+                .download_url
+                .unwrap()
+                .starts_with("https://github.com/hidecard/mm-cut/releases/download/models-v1/"));
+        }
+        // Burmese base q5 is the first (recommended) caption model.
+        assert_eq!(
+            catalog_for(AiJobKind::AutoCaption)[0].id,
+            "whisper-burmese-base-q5"
+        );
+    }
+
+    #[test]
     fn u2netp_is_pinned_and_installable() {
         // Verified firsthand 2026-12-15 (download + hash + licenses).
         let m = model_catalog()
@@ -554,7 +620,9 @@ mod tests {
             .filter(|m| {
                 !matches!(
                     m.id,
-                    "whisper-base"
+                    "whisper-burmese-base-q5"
+                        | "whisper-burmese-small-q5"
+                        | "whisper-base"
                         | "whisper-small"
                         | "u2netp"
                         | "nara-mini-shoon"

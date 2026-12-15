@@ -4,7 +4,41 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.7 in preparation
+## [Unreleased] — 0.1.8 in preparation
+
+### Added
+
+- Release packaging for every desktop platform: Windows Inno Setup
+  installer `mm-cut-windows-<tag>-setup.exe` (portable zip kept;
+  `mm_cut.exe` needs its DLLs/`data/` beside it), macOS
+  `mm-cut-macos-<tag>.dmg` via `hdiutil` (app + Applications symlink,
+  zip kept, still unsigned), and Linux `mm-cut-linux-<tag>.deb` via
+  `dpkg-deb` (bundle in `/usr/lib/mm-cut`, `/usr/bin/mm-cut` wrapper,
+  desktop entry + icon, version from the tag; tar.gz kept). Android
+  APK and web zip unchanged. All assets renamed with the tag and
+  covered by `SHA256SUMS` in `release-assets`.
+
+- Real ONNX matting inference in `mm-cut-matting` (behind the opt-in
+  `ort` feature): loads the pinned u2netp model, reads PNG frames,
+  applies U²-Net reference preprocessing (320x320, divide by image
+  max, ImageNet mean/std), runs the fused mask output, min-max
+  rescales, and writes same-named grayscale matte PNGs at frame
+  size for the FFmpeg `alphamerge` composite plans. PNG I/O via the
+  `png` crate (MIT/Apache-2.0), also behind the feature; the
+  default build stays pure-std and refuses honestly.
+- CI `build-onnx-runner` job: builds `mm-cut-matting` with the
+  `ort` feature on Windows/Linux/macOS release tags and attaches
+  `mm-cut-onnx-<os>-<tag>.zip` (`sidecars/mm-cut-matting` + any
+  ONNX Runtime shared library) to the release.
+- Honest status: the ort build/smoke was **not** completed in the
+  dev VM this stage (build timed out awaiting approval while
+  compiling dependencies; `cargo fetch` of ort/png succeeded), so
+  matting inference is wired but not yet smoke-verified — first CI
+  tag run and a local mask-stats smoke still have to prove it. No
+  matte output is claimed.
+- Version aligned at 0.1.8 (app + Rust crate + ONNX runner crate).
+
+## [0.1.7] — in preparation (previous unreleased)
 
 ### Added
 

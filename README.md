@@ -18,7 +18,7 @@ after a one-time model download.
 > the unified sidecar locator enables each AI panel automatically
 > when its runner binary is present (CI builds the pinned
 > whisper.cpp sidecar for desktop on release tags; ONNX matting/TTS
-> runner is a tested skeleton awaiting inference verification) —
+> matting inference is wired behind the `ort` feature, awaiting first CI build + smoke verification) —
 > the app never fakes an AI result. See
 > [docs/sidecars.md](docs/sidecars.md).
 > See [CHANGELOG.md](CHANGELOG.md) and [docs/roadmap.md](docs/roadmap.md).
@@ -132,10 +132,24 @@ Per-platform setup and known constraints: [docs/building.md](docs/building.md).
 
 ## Releases
 
-Test builds are published on GitHub Releases: web zip, plus
-Android/Windows/Linux/macOS artifacts built by CI on the version tag and
-attached to the release. AI features currently show model status only —
-see the release notes for exactly what is and is not included.
+Test builds are published on GitHub Releases, built by CI on the
+version tag and attached to the release (with `SHA256SUMS`):
+
+- **Android** — `mm-cut-android-<tag>.apk`
+- **Windows** — `mm-cut-windows-<tag>-setup.exe` installer, or the
+  portable `mm-cut-windows-<tag>.zip` (`mm_cut.exe` plus its DLLs and
+  `data/` folder — keep them together, the exe alone will not run)
+- **macOS** — `mm-cut-macos-<tag>.dmg` (drag `mm_cut.app` to
+  Applications; unsigned, first launch right-click > Open) or the
+  `.zip` of the app
+- **Linux** — `mm-cut-linux-<tag>.deb`
+  (`sudo apt install ./mm-cut-linux-<tag>.deb`) or the portable
+  `.tar.gz` bundle
+- **Web** — `mm-cut-web-<tag>.zip` (serve with any static server)
+
+AI sidecars (whisper-cli, ONNX matting) ship as separate
+`mm-cut-sidecars-<os>-<tag>.zip` / `mm-cut-onnx-<os>-<tag>.zip`
+assets. See the release notes for exactly what is and is not included.
 
 ## License
 

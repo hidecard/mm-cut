@@ -4,9 +4,107 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.18 in preparation
+## [Unreleased] — 0.1.23 in preparation
 
 ### Added
+
+- Multi-track audio: import multiple music/voice tracks, each with
+  its own volume (0-200%), start offset on the timeline and loop
+  toggle; export mixes them over clip audio with `amix
+  normalize=0` + `adelay` per track (tracks starting past the
+  timeline end are dropped). Voice import starts at the playhead.
+  Legacy single background-music projects migrate into the list.
+  Tracks persist in `.mmcut.json` + undo/redo. Honest routing:
+  multi-track plans build Dart-side until the Rust bridge schema
+  grows (Rust chain helper mirrors the format).
+- Karaoke captions: whisper now runs `-ojf` (full JSON) and token
+  offsets group into real word timings on each cue (never invented;
+  cues without token data stay plain). New Karaoke caption style;
+  burn-in writes ASS with `\k` word-highlight sweep when word
+  timing exists, SRT otherwise. Word timings persist in projects.
+- Version aligned at 0.1.23.
+- Decoded video playback preview (`video_player` 2.10.1, pinned):
+  the preview plays the real clip under the playhead through the
+  platform decoder (Android/iOS/macOS), synced on play/pause,
+  scrub and clip change, with clip speed and volume applied
+  (preview volume caps at 100%; export gain still reaches 200%).
+  Windows/Linux have no official `video_player` implementation
+  and web cannot open local file paths, so those fall back to
+  the FFmpeg thumbnail preview with the reason shown; demo,
+  photo, freeze-frame and reversed clips fall back the same way.
+  Playhead clip lookup now honours transition overlaps.
+
+- Android sidecars (arm64-v8a): CI cross-builds whisper-cli (NDK
+  CMake) + ONNX matting/TTS runners (cargo aarch64-linux-android)
+  and packages them as jniLibs `lib*.so`; `extractNativeLibs=true`
+  + `nativeLibraryDir` platform channel let the locator exec them.
+  APK is now arm64-only. Honest status: workflow + code landed,
+  first tag CI run and real-device SELinux exec still unverified;
+  APK ships without sidecars if the sidecar job fails.
+- FFmpeg bundling decision implemented for Windows/Linux: BtbN
+  LGPL static build downloaded in CI into `sidecars/` (license file
+  included). LGPL builds lack libx264, so export now probes
+  `ffmpeg -encoders` and adapts to libopenh264, else native mpeg4.
+  macOS/Android keep user-installed FFmpeg (no redistributable LGPL
+  static build chosen yet) — see docs/building.md.
+- Version aligned at 0.1.22.
+
+## [0.1.20]
+
+### Added
+
+- Caption style presets: Classic / Large yellow / Top white /
+  Center cyan (size, colour, position). Burn-in passes the preset
+  as ASS `force_style` to the `subtitles` filter; the preview
+  caption approximates the same size/colour/position live.
+- Silence auto-cut: FFmpeg `silencedetect` (threshold -35 dB,
+  minimum-silence slider 0.3-2s) over the selected clip's trim
+  window, a keep/remove suggestion with 0.15s padding, and Apply
+  splits the clip into its non-silent pieces (undo restores).
+  Honest limits: threshold-based, so quiet speech below -35 dB
+  counts as silence; all-silent clips are left unchanged.
+- Noise reduction toggle per clip: FFT denoise (`afftdn`) in the
+  export audio chain; preview shows a badge (no audio playback).
+- Basic keyframe animation preset per clip: Zoom in / Zoom out
+  slow zoom across the clip (export `zoompan` 1.0<->1.5, preview
+  scale). Preset only — free keyframes are not in yet.
+- All four persist in `.mmcut.json` projects and undo/redo, with
+  Rust mirror + FRB regen. Verified by unit tests and a real
+  FFmpeg smoke (tone/silence/tone detected and cut to ~2.3s,
+  zoom + afftdn + styled burn-in export probed).
+- Version aligned at 0.1.20 (app + Rust crate + ONNX runner crate).
+
+## [0.1.19]
+
+### Added
+
+- Transitions between clips: Fade / Dissolve / Slide with a
+  0.1-2s length, rendered in export as a pairwise
+  `xfade` + `acrossfade` chain (plain cuts stay concat). The
+  overlap shrinks total timeline duration; clip start times,
+  playhead clip selection, caption timing and the background-music
+  trim all use the adjusted timeline. Overlaps clamp to 90% of
+  the shorter side so a transition never eats a whole clip, and
+  splitting inside an overlap is refused. Preview shows the
+  incoming clip during an overlap (no blended preview yet).
+- Stickers: emoji presets or custom text per clip, burned into
+  export with `drawtext` at top-right/top-left/bottom-right/
+  center, shown in preview. Honest limit: emoji glyphs in export
+  depend on the system colour-emoji font; plain text always
+  renders.
+- Text templates (basic): Title / Day vlog / Quote / Thanks /
+  Subscribe presets that set the clip text overlay for editing.
+- Freeze frame: hold the first frame of the trim window for
+  0.5-10s, silent in export (music can cover it); split halves
+  the freeze length.
+- Transitions/stickers/freeze persist in `.mmcut.json` projects
+  and undo/redo, with Rust mirror + FRB regen. Verified by unit
+  tests (duration math, xfade offsets, music trim) and a real
+  FFmpeg smoke (fade + slide + sticker + freeze, joined duration
+  6.5s as calculated).
+- Version aligned at 0.1.19 (app + Rust crate + ONNX runner crate).
+
+## [0.1.18]
 
 - Preview rendering: the preview frame now reflects the clip under
   the playhead — photo clips show the real image file, video clips

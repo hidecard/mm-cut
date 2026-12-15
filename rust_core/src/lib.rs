@@ -11,7 +11,11 @@
 
 pub mod ai;
 pub mod api;
+pub mod auto_caption;
 pub mod caption;
 pub mod export;
 pub mod models;
+pub mod sha256;
 pub mod timeline;
+
+mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */

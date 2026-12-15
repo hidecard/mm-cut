@@ -1,15 +1,23 @@
-//! On-device AI model catalog + manager state (stage 2 interface).
+//! On-device AI model catalog + manager state machine.
 //!
 //! Models are downloaded once, SHA-256-verified, cached, then run fully
 //! offline. No inference API, no key, no per-use fee. See
 //! `docs/ai-models.md` for choices, sizes and licenses.
+//!
+//! The state machine here is real and unit-tested. A catalog entry is
+//! installable only when its `download_url` and `sha256` are pinned to a
+//! verified source; until then install attempts are refused honestly.
+
+use std::collections::HashMap;
 
 use crate::ai::AiJobKind;
+use crate::sha256::sha256_hex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelState {
     NotInstalled,
     Downloading,
+    Verifying,
     Installed,
     Failed,
 }
@@ -19,63 +27,152 @@ pub struct ModelSpec {
     pub id: &'static str,
     pub job: AiJobKind,
     pub display_name: &'static str,
+    /// File name inside the model cache: `models/<id>/<file_name>`.
+    pub file_name: &'static str,
     pub approx_size_mb: u32,
     pub license: &'static str,
     /// False for e.g. Meta MMS-TTS (CC BY-NC 4.0): personal testing only;
     /// a public/commercial build must ship an Apache/MIT voice.
     pub commercial_use_allowed: bool,
+    /// Pinned one-time download source; `None` until verified.
+    pub download_url: Option<&'static str>,
+    /// Expected SHA-256 (lowercase hex); `None` until pinned.
+    pub sha256: Option<&'static str>,
+    /// Exact expected size in bytes, when pinned.
+    pub size_bytes: Option<u64>,
+}
+
+impl ModelSpec {
+    /// A model can be installed only with a real URL *and* checksum.
+    pub fn installable(&self) -> bool {
+        matches!(self.download_url, Some(url) if !url.is_empty())
+            && matches!(self.sha256, Some(sum) if sum.len() == 64)
+    }
+
+    /// Cache-relative path of the installed model file.
+    pub fn cache_path(&self) -> String {
+        format!("models/{}/{}", self.id, self.file_name)
+    }
+}
+
+fn spec(
+    id: &'static str,
+    job: AiJobKind,
+    display_name: &'static str,
+    file_name: &'static str,
+    approx_size_mb: u32,
+    license: &'static str,
+    commercial_use_allowed: bool,
+) -> ModelSpec {
+    ModelSpec {
+        id,
+        job,
+        display_name,
+        file_name,
+        approx_size_mb,
+        license,
+        commercial_use_allowed,
+        // Pinned only after the exact model file/host is verified;
+        // see docs/ai-models.md. Null = not installable yet, honestly.
+        download_url: None,
+        sha256: None,
+        size_bytes: None,
+    }
+}
+
+/// Catalog entry with a verified download source (URL + SHA-256 + size
+/// checked firsthand before pinning; see docs/ai-models.md).
+#[allow(clippy::too_many_arguments)]
+fn pinned_spec(
+    id: &'static str,
+    job: AiJobKind,
+    display_name: &'static str,
+    file_name: &'static str,
+    approx_size_mb: u32,
+    license: &'static str,
+    commercial_use_allowed: bool,
+    download_url: &'static str,
+    sha256: &'static str,
+    size_bytes: u64,
+) -> ModelSpec {
+    ModelSpec {
+        download_url: Some(download_url),
+        sha256: Some(sha256),
+        size_bytes: Some(size_bytes),
+        ..spec(
+            id,
+            job,
+            display_name,
+            file_name,
+            approx_size_mb,
+            license,
+            commercial_use_allowed,
+        )
+    }
 }
 
 pub fn model_catalog() -> Vec<ModelSpec> {
     vec![
-        ModelSpec {
-            id: "whisper-base",
-            job: AiJobKind::AutoCaption,
-            display_name: "Whisper base (multilingual, Burmese + English)",
-            approx_size_mb: 80,
-            license: "MIT",
-            commercial_use_allowed: true,
-        },
-        ModelSpec {
-            id: "whisper-small",
-            job: AiJobKind::AutoCaption,
-            display_name: "Whisper small (better Burmese accuracy, slower)",
-            approx_size_mb: 250,
-            license: "MIT",
-            commercial_use_allowed: true,
-        },
-        ModelSpec {
-            id: "mediapipe-selfie-segmenter",
-            job: AiJobKind::BackgroundRemove,
-            display_name: "MediaPipe selfie segmenter (fast preview)",
-            approx_size_mb: 1,
-            license: "Apache-2.0",
-            commercial_use_allowed: true,
-        },
-        ModelSpec {
-            id: "modnet-matting",
-            job: AiJobKind::BackgroundRemove,
-            display_name: "MODNet portrait matting (quality export)",
-            approx_size_mb: 13,
-            license: "Apache-2.0",
-            commercial_use_allowed: true,
-        },
-        ModelSpec {
-            id: "burmese-tts-apache",
-            job: AiJobKind::AiVoice,
-            display_name: "Burmese TTS, Apache-licensed voice (sherpa-onnx)",
-            approx_size_mb: 60,
-            license: "Apache-2.0 (target)",
-            commercial_use_allowed: true,
-        },
-        ModelSpec {
-            id: "mms-tts-mya",
-            job: AiJobKind::AiVoice,
-            display_name: "Meta MMS-TTS Burmese (personal testing only)",
-            approx_size_mb: 57,
-            license: "CC BY-NC 4.0",
-            commercial_use_allowed: false,
-        },
+        // Pinned 2026-12-15 from the official whisper.cpp model host and
+        // verified firsthand: 147,951,465 bytes, ggml magic, SHA-256
+        // below, HF repo card license MIT. See docs/ai-models.md.
+        pinned_spec(
+            "whisper-base",
+            AiJobKind::AutoCaption,
+            "Whisper base (multilingual, Burmese + English)",
+            "ggml-base.bin",
+            148,
+            "MIT",
+            true,
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+            "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+            147_951_465,
+        ),
+        spec(
+            "whisper-small",
+            AiJobKind::AutoCaption,
+            "Whisper small (better Burmese accuracy, slower)",
+            "ggml-small.bin",
+            250,
+            "MIT",
+            true,
+        ),
+        spec(
+            "mediapipe-selfie-segmenter",
+            AiJobKind::BackgroundRemove,
+            "MediaPipe selfie segmenter (fast preview)",
+            "selfie_segmenter.tflite",
+            1,
+            "Apache-2.0",
+            true,
+        ),
+        spec(
+            "modnet-matting",
+            AiJobKind::BackgroundRemove,
+            "MODNet portrait matting (quality export)",
+            "modnet.onnx",
+            13,
+            "Apache-2.0",
+            true,
+        ),
+        spec(
+            "burmese-tts-apache",
+            AiJobKind::AiVoice,
+            "Burmese TTS, Apache-licensed voice (sherpa-onnx)",
+            "burmese-tts.onnx",
+            60,
+            "Apache-2.0 (target)",
+            true,
+        ),
+        spec(
+            "mms-tts-mya",
+            AiJobKind::AiVoice,
+            "Meta MMS-TTS Burmese (personal testing only)",
+            "mms-tts-mya.onnx",
+            57,
+            "CC BY-NC 4.0",
+            false,
+        ),
     ]
 }
 
@@ -86,9 +183,227 @@ pub fn catalog_for(job: AiJobKind) -> Vec<ModelSpec> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelError {
+    UnknownModel(String),
+    /// Catalog entry has no pinned URL+checksum yet.
+    NotInstallable(String),
+    AlreadyInstalling(String),
+    ChecksumMismatch {
+        expected: String,
+        actual: String,
+    },
+    InvalidTransition {
+        model: String,
+        state: ModelState,
+    },
+}
+
+impl std::fmt::Display for ModelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ModelError::UnknownModel(id) => write!(f, "unknown model id: {id}"),
+            ModelError::NotInstallable(id) => write!(
+                f,
+                "model {id} is not installable yet: download source not pinned"
+            ),
+            ModelError::AlreadyInstalling(id) => {
+                write!(f, "model {id} is already being installed")
+            }
+            ModelError::ChecksumMismatch { expected, actual } => write!(
+                f,
+                "SHA-256 mismatch (expected {expected}, got {actual}); download discarded"
+            ),
+            ModelError::InvalidTransition { model, state } => {
+                write!(f, "invalid transition for {model} in state {state:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ModelError {}
+
+/// Download/verify/cache state machine. The actual byte download and
+/// file storage are platform concerns (Dart side today, Rust engines in
+/// stage 2); this type owns the transitions and checksum verification so
+/// both sides behave identically.
+#[derive(Debug)]
+pub struct ModelManager {
+    catalog: Vec<ModelSpec>,
+    states: HashMap<String, ModelState>,
+    failures: HashMap<String, String>,
+    progress: HashMap<String, Option<f64>>,
+}
+
+impl Default for ModelManager {
+    fn default() -> Self {
+        Self::new(model_catalog())
+    }
+}
+
+impl ModelManager {
+    pub fn new(catalog: Vec<ModelSpec>) -> Self {
+        ModelManager {
+            catalog,
+            states: HashMap::new(),
+            failures: HashMap::new(),
+            progress: HashMap::new(),
+        }
+    }
+
+    fn spec(&self, model_id: &str) -> Result<&ModelSpec, ModelError> {
+        self.catalog
+            .iter()
+            .find(|m| m.id == model_id)
+            .ok_or_else(|| ModelError::UnknownModel(model_id.to_string()))
+    }
+
+    pub fn catalog_for(&self, job: AiJobKind) -> Vec<ModelSpec> {
+        self.catalog
+            .iter()
+            .filter(|m| m.job == job)
+            .cloned()
+            .collect()
+    }
+
+    pub fn state_of(&self, model_id: &str) -> Result<ModelState, ModelError> {
+        self.spec(model_id)?;
+        Ok(self
+            .states
+            .get(model_id)
+            .copied()
+            .unwrap_or(ModelState::NotInstalled))
+    }
+
+    pub fn progress_of(&self, model_id: &str) -> Result<Option<f64>, ModelError> {
+        self.spec(model_id)?;
+        Ok(self.progress.get(model_id).copied().flatten())
+    }
+
+    pub fn failure_of(&self, model_id: &str) -> Result<Option<&str>, ModelError> {
+        self.spec(model_id)?;
+        Ok(self.failures.get(model_id).map(|s| s.as_str()))
+    }
+
+    /// NotInstalled/Failed -> Downloading. Refuses unpinned catalog
+    /// entries and concurrent installs. Already-installed is a no-op
+    /// reported as `Installed`.
+    pub fn begin_install(&mut self, model_id: &str) -> Result<ModelState, ModelError> {
+        let spec = self.spec(model_id)?.clone();
+        if !spec.installable() {
+            return Err(ModelError::NotInstallable(model_id.to_string()));
+        }
+        match self.state_of(model_id)? {
+            ModelState::Installed => Ok(ModelState::Installed),
+            ModelState::Downloading | ModelState::Verifying => {
+                Err(ModelError::AlreadyInstalling(model_id.to_string()))
+            }
+            ModelState::NotInstalled | ModelState::Failed => {
+                self.failures.remove(model_id);
+                self.progress
+                    .insert(model_id.to_string(), spec.size_bytes.map(|_| 0.0));
+                self.states
+                    .insert(model_id.to_string(), ModelState::Downloading);
+                Ok(ModelState::Downloading)
+            }
+        }
+    }
+
+    /// Report download progress (bytes received so far).
+    pub fn report_progress(
+        &mut self,
+        model_id: &str,
+        received_bytes: u64,
+    ) -> Result<Option<f64>, ModelError> {
+        let spec = self.spec(model_id)?.clone();
+        if self.state_of(model_id)? != ModelState::Downloading {
+            return Err(ModelError::InvalidTransition {
+                model: model_id.to_string(),
+                state: self.state_of(model_id)?,
+            });
+        }
+        let progress = spec
+            .size_bytes
+            .filter(|total| *total > 0)
+            .map(|total| (received_bytes as f64 / total as f64).clamp(0.0, 1.0));
+        self.progress.insert(model_id.to_string(), progress);
+        Ok(progress)
+    }
+
+    /// Downloading -> Verifying -> Installed, verifying SHA-256 of the
+    /// downloaded bytes. On mismatch the state becomes Failed and the
+    /// caller must discard the bytes (never cache unverified models).
+    pub fn complete_install(
+        &mut self,
+        model_id: &str,
+        downloaded_bytes: &[u8],
+    ) -> Result<String, ModelError> {
+        let spec = self.spec(model_id)?.clone();
+        if self.state_of(model_id)? != ModelState::Downloading {
+            return Err(ModelError::InvalidTransition {
+                model: model_id.to_string(),
+                state: self.state_of(model_id)?,
+            });
+        }
+        self.states
+            .insert(model_id.to_string(), ModelState::Verifying);
+        let expected = spec.sha256.unwrap_or_default().to_lowercase();
+        let actual = sha256_hex(downloaded_bytes);
+        if actual != expected {
+            let error = ModelError::ChecksumMismatch { expected, actual };
+            self.failures
+                .insert(model_id.to_string(), error.to_string());
+            self.progress.insert(model_id.to_string(), None);
+            self.states.insert(model_id.to_string(), ModelState::Failed);
+            return Err(error);
+        }
+        self.progress.insert(model_id.to_string(), None);
+        self.states
+            .insert(model_id.to_string(), ModelState::Installed);
+        Ok(spec.cache_path())
+    }
+
+    /// Any state -> Failed with a reason (e.g. network error mid-download).
+    pub fn fail_install(&mut self, model_id: &str, reason: &str) -> Result<(), ModelError> {
+        self.spec(model_id)?;
+        self.failures
+            .insert(model_id.to_string(), reason.to_string());
+        self.progress.insert(model_id.to_string(), None);
+        self.states.insert(model_id.to_string(), ModelState::Failed);
+        Ok(())
+    }
+
+    /// Any state -> NotInstalled. Caller deletes the cached file at
+    /// `spec.cache_path()`.
+    pub fn remove(&mut self, model_id: &str) -> Result<String, ModelError> {
+        let spec = self.spec(model_id)?.clone();
+        self.failures.remove(model_id);
+        self.progress.insert(model_id.to_string(), None);
+        self.states
+            .insert(model_id.to_string(), ModelState::NotInstalled);
+        Ok(spec.cache_path())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_spec() -> ModelSpec {
+        ModelSpec {
+            id: "test-model",
+            job: AiJobKind::AutoCaption,
+            display_name: "Test model",
+            file_name: "test.bin",
+            approx_size_mb: 1,
+            license: "MIT",
+            commercial_use_allowed: true,
+            download_url: Some("https://example.invalid/test.bin"),
+            // SHA-256 of b"abc".
+            sha256: Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            size_bytes: Some(3),
+        }
+    }
 
     #[test]
     fn catalog_covers_all_jobs() {
@@ -108,5 +423,120 @@ mod tests {
             .find(|m| m.id == "mms-tts-mya")
             .unwrap();
         assert!(!mms.commercial_use_allowed);
+    }
+
+    #[test]
+    fn whisper_base_is_pinned_and_installable() {
+        // Verified firsthand 2026-12-15 (download + hash + license).
+        let base = model_catalog()
+            .into_iter()
+            .find(|m| m.id == "whisper-base")
+            .unwrap();
+        assert!(base.installable());
+        assert_eq!(base.size_bytes, Some(147_951_465));
+        assert_eq!(
+            base.sha256,
+            Some("60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe")
+        );
+        assert!(base
+            .download_url
+            .unwrap()
+            .starts_with("https://huggingface.co/ggerganov/whisper.cpp/"));
+    }
+
+    #[test]
+    fn unpinned_catalog_entries_are_not_installable() {
+        // Everything except the pinned Whisper base stays honest.
+        assert!(model_catalog()
+            .iter()
+            .filter(|m| m.id != "whisper-base")
+            .all(|m| !m.installable()));
+        let mut manager = ModelManager::default();
+        assert_eq!(
+            manager.begin_install("whisper-small"),
+            Err(ModelError::NotInstallable("whisper-small".to_string()))
+        );
+        assert_eq!(
+            manager.state_of("whisper-small").unwrap(),
+            ModelState::NotInstalled
+        );
+    }
+
+    #[test]
+    fn unknown_model_is_rejected() {
+        let mut manager = ModelManager::default();
+        assert!(matches!(
+            manager.state_of("nope"),
+            Err(ModelError::UnknownModel(_))
+        ));
+        assert!(matches!(
+            manager.begin_install("nope"),
+            Err(ModelError::UnknownModel(_))
+        ));
+        assert!(matches!(
+            manager.remove("nope"),
+            Err(ModelError::UnknownModel(_))
+        ));
+    }
+
+    #[test]
+    fn install_happy_path_with_progress_and_checksum() {
+        let mut manager = ModelManager::new(vec![test_spec()]);
+        assert_eq!(
+            manager.begin_install("test-model").unwrap(),
+            ModelState::Downloading
+        );
+        // Concurrent install refused.
+        assert!(matches!(
+            manager.begin_install("test-model"),
+            Err(ModelError::AlreadyInstalling(_))
+        ));
+        assert_eq!(manager.report_progress("test-model", 3).unwrap(), Some(1.0));
+        let path = manager.complete_install("test-model", b"abc").unwrap();
+        assert_eq!(path, "models/test-model/test.bin");
+        assert_eq!(
+            manager.state_of("test-model").unwrap(),
+            ModelState::Installed
+        );
+        // Re-install is a no-op; remove resets state.
+        assert_eq!(
+            manager.begin_install("test-model").unwrap(),
+            ModelState::Installed
+        );
+        manager.remove("test-model").unwrap();
+        assert_eq!(
+            manager.state_of("test-model").unwrap(),
+            ModelState::NotInstalled
+        );
+    }
+
+    #[test]
+    fn checksum_mismatch_fails_and_can_retry() {
+        let mut manager = ModelManager::new(vec![test_spec()]);
+        manager.begin_install("test-model").unwrap();
+        let err = manager.complete_install("test-model", b"xyz").unwrap_err();
+        assert!(matches!(err, ModelError::ChecksumMismatch { .. }));
+        assert_eq!(manager.state_of("test-model").unwrap(), ModelState::Failed);
+        assert!(manager.failure_of("test-model").unwrap().is_some());
+        // Retry from Failed is allowed.
+        assert_eq!(
+            manager.begin_install("test-model").unwrap(),
+            ModelState::Downloading
+        );
+        manager.fail_install("test-model", "network error").unwrap();
+        assert_eq!(manager.state_of("test-model").unwrap(), ModelState::Failed);
+        assert_eq!(
+            manager.failure_of("test-model").unwrap(),
+            Some("network error")
+        );
+    }
+
+    #[test]
+    fn complete_without_download_is_invalid() {
+        let mut manager = ModelManager::new(vec![test_spec()]);
+        assert!(matches!(
+            manager.complete_install("test-model", b"abc"),
+            Err(ModelError::InvalidTransition { .. })
+        ));
     }
 }

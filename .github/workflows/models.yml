@@ -1,0 +1,75 @@
+name: Models
+
+# Manually dispatched: convert the Burmese Whisper fine-tune
+# (thantzinphyo/Whisper-Small-ASR, Apache-2.0; base model OpenAI Whisper,
+# MIT) to whisper.cpp ggml, quantize q5_0, and upload it to the models-v1
+# release, where the in-app model catalog points. The 167 MiB file is too
+# large for a browser upload, so CI builds and hosts it instead.
+# (The smaller Burmese base model was uploaded to models-v1 directly.)
+#
+# The conversion + quantization are deterministic (verified locally:
+# re-running both steps reproduces the pinned SHA-256 exactly), so the
+# workflow fails rather than uploading if the hash ever drifts — e.g. if
+# the upstream checkpoint or whisper.cpp quantizer changes. In that case
+# re-verify the model and update the catalog pin deliberately.
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  burmese-small:
+    name: Burmese small q5_0 -> models-v1
+    runs-on: ubuntu-24.04
+    env:
+      # whisper.cpp pinned release (MIT), same tag as build.yml sidecars.
+      WHISPER_TAG: v1.9.6
+      EXPECTED_SHA256: bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f
+      ASSET: ggml-burmese-small-q5_0.bin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install converter deps (no torch needed)
+        run: pip install numpy safetensors
+
+      - name: Download fine-tune checkpoint + stock vocab/mel filters
+        run: |
+          mkdir -p model
+          base=https://huggingface.co/thantzinphyo/Whisper-Small-ASR/resolve/main
+          curl -fL "$base/config.json" -o model/config.json
+          curl -fL "$base/model.safetensors" -o model/model.safetensors
+          # The fine-tune keeps the stock Whisper vocab and mel filters.
+          curl -fL https://huggingface.co/openai/whisper-small/resolve/main/vocab.json -o model/vocab.json
+          curl -fL https://raw.githubusercontent.com/openai/whisper/main/whisper/assets/mel_filters.npz -o model/mel_filters.npz
+          ls -lh model/
+
+      - name: Convert safetensors to ggml
+        run: |
+          python3 tools/convert_burmese_whisper.py \
+            --model-dir model --output ggml-burmese-small.bin
+          ls -lh ggml-burmese-small.bin
+
+      - name: Build whisper-quantize (pinned whisper.cpp)
+        run: |
+          git clone --depth 1 --branch "$WHISPER_TAG" \
+            https://github.com/ggml-org/whisper.cpp.git whisper-src
+          cmake -S whisper-src -B whisper-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build whisper-build --target whisper-quantize -j"$(nproc)"
+
+      - name: Quantize q5_0 and verify pinned SHA-256
+        run: |
+          whisper-build/bin/whisper-quantize \
+            ggml-burmese-small.bin "$ASSET" q5_0
+          ls -lh "$ASSET"
+          echo "$EXPECTED_SHA256  $ASSET" | sha256sum --check -
+
+      - name: Upload to models-v1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload models-v1 "$ASSET" --clobber

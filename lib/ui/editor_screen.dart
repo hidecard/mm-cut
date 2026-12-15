@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/ai_voice.dart';
 import '../core/auto_caption.dart';
 import '../core/background_remove.dart';
 import '../core/bridge_core_service.dart';
@@ -28,6 +29,7 @@ class EditorScreen extends StatefulWidget {
     this.modelManager,
     this.whisperRunner,
     this.mattingRunner,
+    this.ttsRunner,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -58,6 +60,10 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the honest unavailable runner
   /// until an ONNX matting sidecar is bundled per platform.
   final MattingRunner? mattingRunner;
+
+  /// Injectable for tests; defaults to the honest unavailable runner
+  /// until an ONNX TTS sidecar is bundled per platform.
+  final TtsRunner? ttsRunner;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -192,12 +198,20 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _removingBg = false;
   String? _bgStatus;
 
+  late final TtsRunner _tts = widget.ttsRunner ?? const UnavailableTtsRunner();
+  final TextEditingController _voiceText = TextEditingController();
+  NaraVoice _voice = NaraVoice.shoon;
+  bool _synthesizing = false;
+  String? _voiceStatus;
+  int _voiceCounter = 0;
+
   double get _total => widget.core.totalDuration(_clips);
   Clip? get _selectedClip =>
       _clips.isEmpty ? null : _clips[_selected.clamp(0, _clips.length - 1)];
 
   @override
   void dispose() {
+    _voiceText.dispose();
     _timer?.cancel();
     _exportExecutor.cancel();
     super.dispose();
@@ -1091,6 +1105,10 @@ class _EditorScreenState extends State<EditorScreen> {
           const SizedBox(height: 16),
           _backgroundRemoveControls(),
         ],
+        if (kind == AiJobKind.aiVoice) ...[
+          const SizedBox(height: 16),
+          _aiVoiceControls(),
+        ],
       ],
     );
   }
@@ -1284,6 +1302,126 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('Background removal failed: $error');
     } finally {
       if (mounted) setState(() => _removingBg = false);
+    }
+  }
+
+  Widget _aiVoiceControls() {
+    final blocker = aiVoiceBlocker(
+      models: _models,
+      runner: _tts,
+      voice: _voice,
+      text: _voiceText.text,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Generate voice (offline Burmese TTS)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _voiceText,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: 'မြန်မာ / English text to speak…',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final voice in NaraVoice.values)
+              ChoiceChip(
+                label: Text(voice.label),
+                selected: _voice == voice,
+                onSelected: _synthesizing
+                    ? null
+                    : (_) => setState(() => _voice = voice),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          // Enabled only when text is present, the selected Nara voice
+          // package is installed AND a real TTS runner is available;
+          // otherwise the exact blocker is shown. Audio is never faked.
+          onPressed: blocker == null && !_synthesizing ? _runAiVoice : null,
+          icon: const Icon(Icons.mic_outlined),
+          label: Text(_synthesizing ? 'Generating…' : 'Generate voice'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _voiceStatus ??
+              blocker ??
+              'Ready: speech is synthesized on-device (Nara Mini v1, '
+                  'Apache-2.0) and added to the timeline as a voice clip.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _runAiVoice() async {
+    final blocker = aiVoiceBlocker(
+      models: _models,
+      runner: _tts,
+      voice: _voice,
+      text: _voiceText.text,
+    );
+    if (blocker != null) {
+      _snack(blocker);
+      return;
+    }
+    setState(() {
+      _synthesizing = true;
+      _voiceStatus = 'Synthesizing voice on-device…';
+    });
+    try {
+      final modelPath = await _models.installedPathOf(_voice.modelId);
+      if (modelPath == null) {
+        throw StateError('${_voice.label} voice file missing from cache.');
+      }
+      _voiceCounter++;
+      final wavPath = 'mm-cut-voice-$_voiceCounter.wav';
+      await _tts.synthesize(
+        modelPath: modelPath,
+        voiceId: _voice.id,
+        text: _voiceText.text,
+        outputWavPath: wavPath,
+        onProgress: (stage) {
+          if (mounted) setState(() => _voiceStatus = stage);
+        },
+      );
+      // Real duration only: probe the synthesized WAV, never guess.
+      final probed = await _mediaProbe.probeDurationSeconds(
+        MediaSource(path: wavPath),
+      );
+      final clip = voiceClipFromWav(
+        id: 'voice-$_voiceCounter',
+        wavPath: wavPath,
+        durationSeconds: probed,
+        voiceLabel: _voice.label,
+      );
+      if (!mounted) return;
+      setState(() {
+        _clips.add(clip);
+        _voiceStatus =
+            'Voice clip added (${clip.duration.toStringAsFixed(1)}s, '
+            '${_voice.label}).';
+      });
+      _refreshExportPlan();
+      _snack('AI voice clip added to the timeline.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _voiceStatus = 'Voice generation failed: $error');
+      }
+      _snack('Voice generation failed: $error');
+    } finally {
+      if (mounted) setState(() => _synthesizing = false);
     }
   }
 

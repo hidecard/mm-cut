@@ -75,15 +75,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Android sidecars are NOT bundled yet: exec'ing bundled binaries
-  # needs the jniLibs route (binaries renamed lib*.so, extracted to
-  # nativeLibraryDir, locator pointed there) plus NDK cross-builds of
-  # whisper.cpp/ort and on-device SELinux exec verification. Until
-  # that lands, Android AI panels show the honest not-found reason.
+  # Android sidecars ship via jniLibs: NDK cross-built executables
+  # renamed lib*.so under jniLibs/arm64-v8a/, extracted at install
+  # (extractNativeLibs=true) to nativeLibraryDir, which the locator
+  # execs from (platform channel in MainActivity). arm64-v8a only.
+  # UNVERIFIED on a real device yet: SELinux exec from
+  # nativeLibraryDir + ort Android prebuilt must be proven by the
+  # first tag run + on-device test; if the sidecar job fails the APK
+  # still ships and panels show the honest not-found reason.
   build-android:
     name: Build Android APK
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success'
+    needs: [test, build-android-sidecars]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -102,7 +105,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: Stage Android sidecars (jniLibs)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: mm-cut-android-sidecars
+          path: android/app/src/main/jniLibs/arm64-v8a
+      - name: List staged jniLibs
+        run: ls -la android/app/src/main/jniLibs/arm64-v8a || echo "::warning::no Android sidecars staged"
+      - run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-android-apk
@@ -159,6 +170,16 @@ jobs:
               Write-Warning "sidecar artifact missing: $zip (package ships without it)"
             }
           }
+          # FFmpeg LGPL static build (BtbN lgpl variant: no libx264;
+          # export adapts to libopenh264/mpeg4). License file ships
+          # alongside; source offer in docs/building.md.
+          $ff = 'ffmpeg-master-latest-win64-lgpl.zip'
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$ff" -OutFile $ff
+          Expand-Archive -Path $ff -DestinationPath ffmpeg-dl -Force
+          $bin = Get-ChildItem -Recurse ffmpeg-dl -Directory -Filter bin | Select-Object -First 1
+          Copy-Item "$($bin.FullName)/ffmpeg.exe","$($bin.FullName)/ffprobe.exe" -Destination $dest -Force
+          $lic = Get-ChildItem -Recurse ffmpeg-dl -Filter 'LICENSE.txt' | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName -Destination "$dest/ffmpeg-LICENSE.txt" -Force }
           Get-ChildItem $dest
       # Portable zip: mm_cut.exe plus the DLLs/data folder Flutter
       # needs next to it — the .exe alone will not run.
@@ -272,6 +293,15 @@ jobs:
               echo "::warning::sidecar artifact missing: $zip (package ships without it)"
             fi
           done
+          # FFmpeg LGPL static build (BtbN lgpl variant: no libx264;
+          # export adapts to libopenh264/mpeg4).
+          ff=ffmpeg-master-latest-linux64-lgpl.tar.xz
+          curl -fL -o "$ff" "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$ff"
+          mkdir -p ffmpeg-dl && tar -xJf "$ff" -C ffmpeg-dl
+          bin=$(find ffmpeg-dl -type d -name bin | head -1)
+          cp "$bin/ffmpeg" "$bin/ffprobe" "$dest/"
+          lic=$(find ffmpeg-dl -name 'LICENSE.txt' | head -1)
+          [ -n "$lic" ] && cp "$lic" "$dest/ffmpeg-LICENSE.txt" || true
           chmod +x "$dest"/* 2>/dev/null || true
           ls -la "$dest"
       - name: Tar Linux build
@@ -524,12 +554,65 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-android-sidecars:
+    name: Build Android sidecars (arm64-v8a jniLibs)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Best-effort: APK ships without sidecars if this fails.
+    continue-on-error: true
+    env:
+      WHISPER_TAG: v1.9.6
+      ANDROID_ABI: arm64-v8a
+      ANDROID_PLATFORM: android-24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Locate NDK
+        run: |
+          echo "NDK=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+          ls "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake"
+      - name: Cross-build whisper-cli (NDK, static)
+        run: |
+          git clone --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp.git whisper-src
+          cmake -S whisper-src -B whisper-build \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=$ANDROID_ABI -DANDROID_PLATFORM=$ANDROID_PLATFORM \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+          cmake --build whisper-build --target whisper-cli -j 4
+      - name: Cross-build ONNX runners (ort, aarch64-linux-android)
+        working-directory: tools/mm-cut-onnx-runner
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          CC_aarch64_linux_android: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+        run: cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts
+      - name: Package as jniLibs lib*.so
+        run: |
+          mkdir -p jni-out
+          cp whisper-build/bin/whisper-cli jni-out/libwhisper_cli.so
+          cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting jni-out/libmm_cut_matting.so
+          cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts jni-out/libmm_cut_tts.so
+          # ONNX Runtime shared lib, if the ort build produced one.
+          find tools/mm-cut-onnx-runner/target/aarch64-linux-android/release -maxdepth 1 -name 'libonnxruntime*.so' -exec cp {} jni-out/ \; || true
+          file jni-out/*
+          ls -la jni-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mm-cut-android-sidecars
+          path: jni-out/*
+          if-no-files-found: error
+          retention-days: 30
+
   release-assets:
     name: Attach assets to release
     # Run even if one platform build failed, so the platforms that did
     # build still reach the release; the run itself stays red.
     if: always() && startsWith(github.ref, 'refs/tags/v')
-    needs: [build-web, build-android, build-windows, build-linux, build-macos, build-sidecars, build-onnx-runner]
+    needs: [build-web, build-android, build-windows, build-linux, build-macos, build-sidecars, build-onnx-runner, build-android-sidecars]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

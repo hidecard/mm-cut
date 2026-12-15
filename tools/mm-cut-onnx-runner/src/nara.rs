@@ -7,12 +7,9 @@
 //! phoneme vocab, 7 length-bucketed 256-dim style vectors with their
 //! token-length centers, and the 24 kHz sample rate.
 //!
-//! Honest limit: the vocab is *phoneme symbols*, not Burmese script.
-//! Turning raw Burmese text into those symbols needs Nara's frontend
-//! (pronunciation rules + exceptions lexicon), which is NOT inside
-//! the `.nara` package. Until that frontend is ported, tokenization
-//! accepts phoneme-symbol text and refuses raw script with the exact
-//! reason — it never guesses a pronunciation.
+//! The vocab is *phoneme symbols*, not Burmese script. Raw text is
+//! converted by the ported Nara frontend in `crate::g2p` before
+//! tokenization; this module only maps symbols to ids.
 
 use std::collections::HashMap;
 
@@ -309,8 +306,8 @@ pub fn style_for_length<'a>(meta: &'a VoiceMeta, token_len: usize) -> &'a [f32] 
 }
 
 /// Map phoneme-symbol text to vocab ids, wrapped in the Kokoro-style
-/// 0 padding on both ends. Raw Burmese script is refused honestly:
-/// it needs Nara's G2P frontend, which is not in the package.
+/// 0 padding on both ends. Symbols outside the vocab are an honest
+/// error (raw text must go through `crate::g2p` first).
 pub fn tokenize_phonemes(meta: &VoiceMeta, text: &str) -> Result<Vec<i64>, String> {
     let mut ids = vec![0i64];
     let mut unknown: Vec<char> = Vec::new();
@@ -328,9 +325,7 @@ pub fn tokenize_phonemes(meta: &VoiceMeta, text: &str) -> Result<Vec<i64>, Strin
         let shown: String = unknown.iter().take(12).collect();
         return Err(format!(
             "text contains symbols outside the Nara phoneme vocab ({shown:?}); \
-             raw Burmese script needs Nara's pronunciation frontend (G2P rules + \
-             exceptions lexicon), which is not inside the .nara package and is \
-             not ported yet — refusing to guess a pronunciation"
+             refusing to guess a pronunciation"
         ));
     }
     if ids.len() == 1 {
@@ -417,7 +412,7 @@ mod tests {
             vec![0, 43, 112, 16, 43, 0]
         );
         let err = tokenize_phonemes(&m, "မင်္ဂလာပါ").unwrap_err();
-        assert!(err.contains("G2P"), "{err}");
+        assert!(err.contains("vocab"), "{err}");
     }
 
     #[test]

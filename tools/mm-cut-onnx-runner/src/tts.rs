@@ -1,18 +1,21 @@
 //! Real Nara Mini TTS inference (only compiled with the `ort` feature).
 //!
 //! Reads a `.nara` voice package (zip: encoder.onnx, decoder.onnx,
-//! voice.json, manifest.json), tokenizes phoneme-symbol text against
-//! the package vocab, runs encoder(tokens, style) ->
+//! voice.json, manifest.json), runs raw text through the ported Nara
+//! Burmese frontend (`crate::g2p`: G2P + lexicon + number
+//! verbalization + names + English), tokenizes the phoneme symbols
+//! against the package vocab, runs encoder(tokens, style) ->
 //! durations/prosody/text, expands frames by duration, runs
 //! decoder(prosody, text, style) -> audio, and writes a real
 //! 24 kHz PCM16 WAV. Input/output names are read from the graphs;
 //! tensors are matched by shape, and any mismatch is an honest
 //! error, never fabricated audio.
 //!
-//! Known blocker (documented in nara.rs): raw Burmese script needs
-//! Nara's G2P frontend, which is not in the package; tokenization
-//! refuses it with that exact reason until the frontend is ported.
+//! Long text is split into <=200-char pieces like upstream
+//! `synthesize.py`, synthesized piece by piece with 0.2 s of silence
+//! between pieces; a piece over the 508-token context is an error.
 
+use crate::g2p::{needs_frontend, phonemize_text, split_speech};
 use crate::nara::{expand_frames, parse_voice_json, style_for_length, tokenize_phonemes};
 use crate::{encode_wav_pcm16, TtsArgs};
 use std::io::Read;
@@ -68,8 +71,17 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
             meta.voice, args.voice
         ));
     }
-    let tokens = tokenize_phonemes(&meta, &args.text)?;
-    let style: Vec<f32> = style_for_length(&meta, tokens.len()).to_vec();
+    let pieces: Vec<String> = if needs_frontend(&args.text) {
+        split_speech(&args.text, 200)
+            .into_iter()
+            .map(|piece| phonemize_text(&piece))
+            .collect()
+    } else {
+        vec![args.text.clone()]
+    };
+    if pieces.is_empty() || pieces.iter().all(|p| p.trim().is_empty()) {
+        return Err("text produced no phonemes".into());
+    }
 
     let env = ort::init()
         .with_name("mm-cut-tts")
@@ -90,47 +102,6 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
             enc_inputs.len()
         ));
     }
-    let token_tensor = ort::value::Tensor::from_array((
-        vec![1usize, tokens.len()],
-        tokens.clone().into_boxed_slice(),
-    ))
-    .map_err(|e| format!("tensor creation failed: {e}"))?;
-    let style_tensor = tensor_f32(vec![1, 256], style.clone())?;
-    let enc_out = encoder
-        .run(ort::inputs![
-            enc_inputs[0].as_str() => token_tensor,
-            enc_inputs[1].as_str() => style_tensor
-        ])
-        .map_err(|e| format!("encoder inference failed: {e}"))?;
-
-    // Match encoder outputs by shape: durations [T] (or [1,T]),
-    // prosody [1,640,T], text [1,512,T].
-    let t = tokens.len();
-    let (mut durations, mut prosody, mut text_frames) = (None, None, None);
-    for i in 0..enc_out.len() {
-        let (shape, data) = enc_out[i]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| format!("cannot read encoder output {i}: {e}"))?;
-        let dims: Vec<i64> = shape.iter().copied().collect();
-        match dims.as_slice() {
-            [n] if *n as usize == t => durations = Some(data.to_vec()),
-            [1, n] if *n as usize == t => durations = Some(data.to_vec()),
-            [1, 640, n] if *n as usize == t => prosody = Some(data.to_vec()),
-            [1, 512, n] if *n as usize == t => text_frames = Some(data.to_vec()),
-            _ => {
-                return Err(format!(
-                    "unexpected encoder output shape {dims:?} for {t} tokens"
-                ))
-            }
-        }
-    }
-    let durations = durations.ok_or("encoder produced no durations output")?;
-    let prosody = prosody.ok_or("encoder produced no prosody [1,640,T] output")?;
-    let text_frames = text_frames.ok_or("encoder produced no text [1,512,T] output")?;
-    let prosody_exp = expand_frames(&prosody, 640, &durations)?;
-    let text_exp = expand_frames(&text_frames, 512, &durations)?;
-    let frames = prosody_exp.len() / 640;
-
     let mut decoder = ort::session::Session::builder(&env)
         .and_then(|mut b| b.commit_from_file(dir.join("decoder.onnx")))
         .map_err(|e| format!("cannot load decoder.onnx: {e}"))?;
@@ -145,20 +116,80 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
             dec_inputs.len()
         ));
     }
-    let dec_out = decoder
-        .run(ort::inputs![
-            dec_inputs[0].as_str() => tensor_f32(vec![1, 640, frames], prosody_exp)?,
-            dec_inputs[1].as_str() => tensor_f32(vec![1, 512, frames], text_exp)?,
-            dec_inputs[2].as_str() => tensor_f32(vec![1, 256], style)?
-        ])
-        .map_err(|e| format!("decoder inference failed: {e}"))?;
-    let (_shape, audio) = dec_out[0]
-        .try_extract_tensor::<f32>()
-        .map_err(|e| format!("cannot read decoder audio output: {e}"))?;
-    if audio.is_empty() || audio.iter().any(|s| !s.is_finite()) {
-        return Err("decoder produced empty or non-finite audio".into());
+
+    let mut audio: Vec<f32> = Vec::new();
+    for piece in &pieces {
+        if piece.trim().is_empty() {
+            continue;
+        }
+        let tokens = tokenize_phonemes(&meta, piece)?;
+        if tokens.len() > 510 {
+            return Err("a passage exceeds the 508-token phoneme context limit".into());
+        }
+        let style: Vec<f32> = style_for_length(&meta, tokens.len() - 2).to_vec();
+        let token_tensor = ort::value::Tensor::from_array((
+            vec![1usize, tokens.len()],
+            tokens.clone().into_boxed_slice(),
+        ))
+        .map_err(|e| format!("tensor creation failed: {e}"))?;
+        let style_tensor = tensor_f32(vec![1, 256], style.clone())?;
+        let enc_out = encoder
+            .run(ort::inputs![
+                enc_inputs[0].as_str() => token_tensor,
+                enc_inputs[1].as_str() => style_tensor
+            ])
+            .map_err(|e| format!("encoder inference failed: {e}"))?;
+
+        // Match encoder outputs by shape: durations [T] (or [1,T]),
+        // prosody [1,640,T], text [1,512,T].
+        let t = tokens.len();
+        let (mut durations, mut prosody, mut text_frames) = (None, None, None);
+        for i in 0..enc_out.len() {
+            let (shape, data) = enc_out[i]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| format!("cannot read encoder output {i}: {e}"))?;
+            let dims: Vec<i64> = shape.iter().copied().collect();
+            match dims.as_slice() {
+                [n] if *n as usize == t => durations = Some(data.to_vec()),
+                [1, n] if *n as usize == t => durations = Some(data.to_vec()),
+                [1, 640, n] if *n as usize == t => prosody = Some(data.to_vec()),
+                [1, 512, n] if *n as usize == t => text_frames = Some(data.to_vec()),
+                _ => {
+                    return Err(format!(
+                        "unexpected encoder output shape {dims:?} for {t} tokens"
+                    ))
+                }
+            }
+        }
+        let durations = durations.ok_or("encoder produced no durations output")?;
+        let prosody = prosody.ok_or("encoder produced no prosody [1,640,T] output")?;
+        let text_frames = text_frames.ok_or("encoder produced no text [1,512,T] output")?;
+        let prosody_exp = expand_frames(&prosody, 640, &durations)?;
+        let text_exp = expand_frames(&text_frames, 512, &durations)?;
+        let frames = prosody_exp.len() / 640;
+
+        let dec_out = decoder
+            .run(ort::inputs![
+                dec_inputs[0].as_str() => tensor_f32(vec![1, 640, frames], prosody_exp)?,
+                dec_inputs[1].as_str() => tensor_f32(vec![1, 512, frames], text_exp)?,
+                dec_inputs[2].as_str() => tensor_f32(vec![1, 256], style)?
+            ])
+            .map_err(|e| format!("decoder inference failed: {e}"))?;
+        let (_shape, samples) = dec_out[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("cannot read decoder audio output: {e}"))?;
+        if samples.is_empty() || samples.iter().any(|s| !s.is_finite()) {
+            return Err("decoder produced empty or non-finite audio".into());
+        }
+        if !audio.is_empty() {
+            audio.extend(std::iter::repeat_n(0.0f32, 4800)); // 0.2 s gap
+        }
+        audio.extend_from_slice(samples);
     }
-    let wav = encode_wav_pcm16(audio, meta.sample_rate);
+    if audio.is_empty() {
+        return Err("text produced no phonemes".into());
+    }
+    let wav = encode_wav_pcm16(&audio, meta.sample_rate);
     if let Some(parent) = Path::new(&args.output_wav).parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)

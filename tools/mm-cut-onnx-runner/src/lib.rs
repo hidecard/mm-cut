@@ -10,6 +10,8 @@
 //! parses and validates everything, then refuses with a clear
 //! message — it never fakes a matte or a voice.
 
+pub mod g2p;
+mod g2p_data;
 pub mod nara;
 
 #[cfg(feature = "ort")]

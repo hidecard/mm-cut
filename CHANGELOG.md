@@ -4,7 +4,7 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.8 in preparation
+## [Unreleased] — 0.1.9 in preparation
 
 ### Added
 
@@ -36,7 +36,15 @@ follow [Semantic Versioning](https://semver.org/).
   matting inference is wired but not yet smoke-verified — first CI
   tag run and a local mask-stats smoke still have to prove it. No
   matte output is claimed.
-- Version aligned at 0.1.8 (app + Rust crate + ONNX runner crate).
+- Version aligned at 0.1.9 (app + Rust crate + ONNX runner crate).
+
+### Fixed
+
+- CI ONNX runner test step no longer passes `--offline` to
+  `cargo test`: cargo still has to resolve the optional `ort`
+  dependency from the crates.io index even without the feature,
+  so the v0.1.8 tag run failed in that step (Flutter and Rust
+  core steps passed) and no platform assets were attached.
 
 ## [0.1.7] — in preparation (previous unreleased)
 

@@ -495,7 +495,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn u2netp_is_pinned_and_installable() {
         // Verified firsthand 2026-12-15 (download + hash + licenses).
         let m = model_catalog()

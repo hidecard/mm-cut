@@ -81,7 +81,7 @@ pub fn sidecar_candidate_paths(
     };
 
     let mut candidates: Vec<String> = Vec::new();
-    let mut add = |path: Option<&str>, candidates: &mut Vec<String>| {
+    let add = |path: Option<&str>, candidates: &mut Vec<String>| {
         if let Some(p) = path {
             let p = p.trim();
             if !p.is_empty() && !candidates.iter().any(|c| c == p) {

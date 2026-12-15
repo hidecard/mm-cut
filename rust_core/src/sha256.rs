@@ -21,14 +21,14 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     ];
 
     let bit_len = (data.len() as u64) * 8;
-    let padded_len = ((data.len() + 9 + 63) / 64) * 64;
+    let padded_len = (data.len() + 9).div_ceil(64) * 64;
     let mut msg = vec![0u8; padded_len];
     msg[..data.len()].copy_from_slice(data);
     msg[data.len()] = 0x80;
     msg[padded_len - 8..].copy_from_slice(&bit_len.to_be_bytes());
 
     let mut w = [0u32; 64];
-    for block in msg.chunks_exact(64) {
+    for block in msg.as_chunks::<64>().0 {
         for i in 0..16 {
             w[i] = u32::from_be_bytes([
                 block[i * 4],

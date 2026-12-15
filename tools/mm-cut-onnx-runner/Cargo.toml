@@ -1,0 +1,20 @@
+[package]
+name = "mm-cut-onnx-runner"
+version = "0.1.7"
+edition = "2021"
+license = "MIT"
+description = "Mm Cut ONNX sidecar runners: mm-cut-matting (u2netp background removal) and mm-cut-tts (Nara Burmese voice)"
+
+# The default build is pure-std: argument parsing, image
+# pre/post-processing math and WAV writing, all unit-tested offline.
+# Real inference needs the `ort` feature, which pulls the ONNX
+# Runtime (MIT) via the ort crate (MIT/Apache-2.0). It is off by
+# default so `cargo test` here never downloads runtime binaries;
+# CI/release builds enable it explicitly. Without it the binaries
+# refuse honestly instead of faking AI output.
+[features]
+default = []
+ort = ["dep:ort"]
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }

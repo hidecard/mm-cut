@@ -71,7 +71,7 @@ pub fn clean_image_duration(v: f64) -> f64 {
 }
 
 pub fn clean_rotation(v: i32) -> i32 {
-    ((v % 360) + 360) % 360 / 90 * 90
+    v.rem_euclid(360) / 90 * 90
 }
 
 pub fn clean_transition_duration(v: f64) -> f64 {
@@ -206,12 +206,12 @@ impl Project {
             return result;
         }
         let mut acc = self.clips[0].duration();
-        for i in 1..self.clips.len() {
-            let clip = &self.clips[i];
+        for (i, pair) in self.clips.windows(2).enumerate() {
+            let (prev, clip) = (&pair[0], &pair[1]);
             let mut d = 0.0;
             if !xfade_name(&clip.transition_in).is_empty() {
                 d = clean_transition_duration(clip.transition_duration);
-                let cap = acc.min(self.clips[i - 1].duration()).min(clip.duration());
+                let cap = acc.min(prev.duration()).min(clip.duration());
                 if d > cap * 0.9 {
                     d = cap * 0.9;
                 }
@@ -219,7 +219,7 @@ impl Project {
                     d = 0.0;
                 }
             }
-            result[i] = d;
+            result[i + 1] = d;
             acc += clip.duration() - d;
         }
         result

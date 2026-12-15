@@ -186,8 +186,10 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             "e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4",
             173_121_142,
         ),
-        // Other Nara voices pinned only after their own verification.
-        spec(
+        // Other three Nara voices pinned 2026-12-15, each downloaded
+        // + SHA-256-verified against upstream SHA256SUMS (same
+        // Apache-2.0 + NOTICE attribution as Shoon).
+        pinned_spec(
             "nara-mini-thazin",
             AiJobKind::AiVoice,
             "Nara Mini v1 Burmese voice — Thazin (ONNX package)",
@@ -195,8 +197,11 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             173,
             "Apache-2.0",
             true,
+            "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara",
+            "7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea",
+            173_128_771,
         ),
-        spec(
+        pinned_spec(
             "nara-mini-ko-banyar",
             AiJobKind::AiVoice,
             "Nara Mini v1 Burmese voice — Ko Banyar (ONNX package)",
@@ -204,8 +209,11 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             173,
             "Apache-2.0",
             true,
+            "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara",
+            "dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73",
+            173_125_747,
         ),
-        spec(
+        pinned_spec(
             "nara-mini-htet-myat",
             AiJobKind::AiVoice,
             "Nara Mini v1 Burmese voice — Htet Myat (ONNX package)",
@@ -213,6 +221,9 @@ pub fn model_catalog() -> Vec<ModelSpec> {
             173,
             "Apache-2.0",
             true,
+            "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara",
+            "e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919",
+            173_127_303,
         ),
         spec(
             "mms-tts-mya",
@@ -518,7 +529,17 @@ mod tests {
         // Everything except the pinned models stays honest.
         assert!(model_catalog()
             .iter()
-            .filter(|m| m.id != "whisper-base" && m.id != "u2netp" && m.id != "nara-mini-shoon")
+            .filter(|m| {
+                !matches!(
+                    m.id,
+                    "whisper-base"
+                        | "u2netp"
+                        | "nara-mini-shoon"
+                        | "nara-mini-thazin"
+                        | "nara-mini-ko-banyar"
+                        | "nara-mini-htet-myat"
+                )
+            })
             .all(|m| !m.installable()));
         let mut manager = ModelManager::default();
         assert_eq!(

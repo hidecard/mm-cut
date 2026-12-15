@@ -63,6 +63,175 @@ pub fn audio_track_chain(
     )
 }
 
+/// One free keyframe (scale/position/opacity over clip time).
+/// Mirrors Dart `Keyframe`; the bridge schema carries no
+/// keyframes yet, so keyframed plans route Dart-side until the
+/// schema grows — these helpers keep the chain format identical.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Keyframe {
+    pub time: f64,
+    pub scale: f64,
+    pub offset_x: f64,
+    pub offset_y: f64,
+    pub opacity: f64,
+}
+
+fn kf_num(v: f64) -> String {
+    let mut s = format!("{v:.4}");
+    if s.contains('.') {
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
+        }
+    }
+    if s.is_empty() || s == "-0" {
+        "0".to_string()
+    } else {
+        s
+    }
+}
+
+fn clean_kf(k: &Keyframe) -> Keyframe {
+    Keyframe {
+        time: if k.time.is_finite() && k.time > 0.0 {
+            k.time
+        } else {
+            0.0
+        },
+        scale: if k.scale.is_finite() {
+            k.scale.clamp(0.25, 3.0)
+        } else {
+            1.0
+        },
+        offset_x: if k.offset_x.is_finite() {
+            k.offset_x.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        },
+        offset_y: if k.offset_y.is_finite() {
+            k.offset_y.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        },
+        opacity: if k.opacity.is_finite() {
+            k.opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        },
+    }
+}
+
+fn sorted_keyframes(keyframes: &[Keyframe]) -> Vec<Keyframe> {
+    let mut ks: Vec<Keyframe> = keyframes.iter().map(clean_kf).collect();
+    ks.sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap());
+    let mut out: Vec<Keyframe> = Vec::new();
+    for k in ks {
+        if let Some(last) = out.last_mut() {
+            if (k.time - last.time).abs() < 0.001 {
+                *last = k;
+                continue;
+            }
+        }
+        out.push(k);
+    }
+    out
+}
+
+/// Piecewise-linear FFmpeg expression for one keyframed property
+/// (mirror of Dart `keyframeExpr`); commas escaped for filtergraph.
+pub fn keyframe_expr(keyframes: &[Keyframe], pick: fn(&Keyframe) -> f64, time_var: &str) -> String {
+    let ks = sorted_keyframes(keyframes);
+    if ks.is_empty() {
+        return "0".to_string();
+    }
+    if ks.len() == 1 {
+        return kf_num(pick(&ks[0]));
+    }
+    let mut expr = kf_num(pick(ks.last().unwrap()));
+    for i in (0..ks.len() - 1).rev() {
+        let (a, b) = (&ks[i], &ks[i + 1]);
+        let span = b.time - a.time;
+        let slope = if span <= 0.0 {
+            0.0
+        } else {
+            (pick(b) - pick(a)) / span
+        };
+        let segment = format!(
+            "{}+{}*({time_var}-{})",
+            kf_num(pick(a)),
+            kf_num(slope),
+            kf_num(a.time)
+        );
+        expr = format!(
+            "if(lt({time_var}\\,{})\\,{segment}\\,{expr})",
+            kf_num(b.time)
+        );
+    }
+    format!(
+        "if(lt({time_var}\\,{})\\,{}\\,{expr})",
+        kf_num(ks[0].time),
+        kf_num(pick(&ks[0]))
+    )
+}
+
+/// FFmpeg chain (trailing comma) rendering keyframes on a
+/// width x height frame; empty when none/all identity. Mirror of
+/// Dart `keyframeFilterChain`: oversized black pad, animated
+/// scale(eval=frame) + crop; opacity via colorchannelmixer
+/// (constant) or geq (varying, exact but slower).
+pub fn keyframe_filter_chain(keyframes: &[Keyframe], width: u32, height: u32) -> String {
+    let ks = sorted_keyframes(keyframes);
+    if ks.is_empty()
+        || ks
+            .iter()
+            .all(|k| k.scale == 1.0 && k.offset_x == 0.0 && k.offset_y == 0.0 && k.opacity == 1.0)
+    {
+        return String::new();
+    }
+    let mut buf = String::new();
+    if ks
+        .iter()
+        .any(|k| k.scale != 1.0 || k.offset_x != 0.0 || k.offset_y != 0.0)
+    {
+        let min_scale = ks.iter().map(|k| k.scale).fold(f64::INFINITY, f64::min);
+        let max_offset = ks
+            .iter()
+            .map(|k| k.offset_x.abs().max(k.offset_y.abs()))
+            .fold(0.0, f64::max);
+        let mut factor = ((1.0 + 2.0 * max_offset) / min_scale).ceil() as u32 + 1;
+        factor = factor.clamp(3, 7);
+        let scale = keyframe_expr(&ks, |k| k.scale, "t");
+        let ox = keyframe_expr(&ks, |k| k.offset_x, "t");
+        let oy = keyframe_expr(&ks, |k| k.offset_y, "t");
+        buf.push_str(&format!(
+            "pad={}:{}:(ow-iw)/2:(oh-ih)/2:black,\
+             scale=w='trunc(iw*({scale})/2)*2':h='trunc(ih*({scale})/2)*2':eval=frame,\
+             crop={width}:{height}:\
+             x='min(max((in_w-{width})/2-({ox})*{width}\\,0)\\,in_w-{width})':\
+             y='min(max((in_h-{height})/2-({oy})*{height}\\,0)\\,in_h-{height})',",
+            width * factor,
+            height * factor
+        ));
+    }
+    let mut opacities: Vec<f64> = ks.iter().map(|k| k.opacity).collect();
+    opacities.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    opacities.dedup();
+    if opacities.iter().any(|o| *o < 1.0) {
+        if opacities.len() == 1 {
+            let c = kf_num(opacities[0]);
+            buf.push_str(&format!("colorchannelmixer=rr={c}:gg={c}:bb={c},"));
+        } else {
+            let o = keyframe_expr(&ks, |k| k.opacity, "T");
+            buf.push_str(&format!(
+                "format=rgb24,geq=r='r(X\\,Y)*({o})':g='g(X\\,Y)*({o})':b='b(X\\,Y)*({o})',"
+            ));
+        }
+    }
+    buf
+}
+
 impl Default for ExportSettings {
     fn default() -> Self {
         Self {
@@ -690,5 +859,38 @@ mod tests {
         assert!(chain.contains("adelay=2500|2500"), "{chain}");
         assert!(chain.contains("atrim=0:7.500"), "{chain}");
         assert!(chain.starts_with("[3:a]"), "{chain}");
+    }
+    #[test]
+    fn keyframe_chain_scale_position_opacity() {
+        let ks = vec![
+            Keyframe {
+                time: 0.0,
+                scale: 1.0,
+                offset_x: 0.0,
+                offset_y: 0.0,
+                opacity: 1.0,
+            },
+            Keyframe {
+                time: 2.0,
+                scale: 2.0,
+                offset_x: 0.25,
+                offset_y: -0.5,
+                opacity: 0.5,
+            },
+        ];
+        let chain = keyframe_filter_chain(&ks, 320, 240);
+        assert!(chain.contains("pad=960:720"), "{chain}");
+        assert!(chain.contains("eval=frame"), "{chain}");
+        assert!(chain.contains("crop=320:240"), "{chain}");
+        assert!(chain.contains("geq="), "{chain}");
+        assert!(keyframe_filter_chain(&[], 320, 240).is_empty());
+        let identity = vec![Keyframe {
+            time: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
+            opacity: 1.0,
+        }];
+        assert!(keyframe_filter_chain(&identity, 320, 240).is_empty());
     }
 }

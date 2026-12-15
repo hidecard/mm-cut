@@ -1,6 +1,6 @@
 [package]
 name = "mm-cut-onnx-runner"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 license = "MIT"
 description = "Mm Cut ONNX sidecar runners: mm-cut-matting (u2netp background removal) and mm-cut-tts (Nara Burmese voice)"
@@ -14,7 +14,9 @@ description = "Mm Cut ONNX sidecar runners: mm-cut-matting (u2netp background re
 # refuse honestly instead of faking AI output.
 [features]
 default = []
-ort = ["dep:ort"]
+ort = ["dep:ort", "dep:png"]
 
 [dependencies]
 ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+# PNG frame/matte I/O for the matting runner (MIT/Apache-2.0).
+png = { version = "0.18", optional = true }

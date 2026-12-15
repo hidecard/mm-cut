@@ -67,8 +67,37 @@ void main() {
 
   group('LocalModelManager', () {
     test(
-      'whisper base/small + u2netp + all 4 Nara voices pinned; rest unpinned',
+      'Burmese fine-tunes + whisper base/small + u2netp + Nara pinned; rest unpinned',
       () {
+        for (final (id, size, sha) in [
+          (
+            'whisper-burmese-base-q5',
+            55295450,
+            '3ba2d84d5a512c4e391ec45cd50d07d14ffd4b48760e0ab06dd4fcdd3377319e',
+          ),
+          (
+            'whisper-burmese-small-q5',
+            175209680,
+            'bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f',
+          ),
+        ]) {
+          final spec = modelCatalog.firstWhere((m) => m.id == id);
+          expect(spec.installable, isTrue, reason: id);
+          expect(spec.sizeBytes, size, reason: id);
+          expect(spec.sha256, sha, reason: id);
+          expect(
+            spec.downloadUrl,
+            startsWith(
+              'https://github.com/hidecard/mm-cut/releases/download/models-v1/',
+            ),
+            reason: id,
+          );
+        }
+        // Burmese base q5 is first = recommended caption model.
+        expect(
+          modelCatalog.firstWhere((m) => m.job == AiJobKind.autoCaption).id,
+          'whisper-burmese-base-q5',
+        );
         final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
         expect(base.installable, isTrue);
         expect(base.unavailableReason, isNull);
@@ -129,6 +158,7 @@ void main() {
         }
         final rest = modelCatalog.where(
           (m) =>
+              !m.id.startsWith('whisper-burmese-') &&
               m.id != 'whisper-base' &&
               m.id != 'whisper-small' &&
               m.id != 'u2netp' &&

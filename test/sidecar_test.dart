@@ -38,11 +38,11 @@ Future<LocalModelManager> _installedWhisperManager() async {
     storage: InMemoryModelStorage(),
     catalog: [
       ModelSpec(
-        id: 'whisper-base',
+        id: 'whisper-burmese-base-q5',
         job: AiJobKind.autoCaption,
         displayName: 'fixture',
-        fileName: 'ggml-base.bin',
-        approxSizeMb: 148,
+        fileName: 'ggml-burmese-base-q5_0.bin',
+        approxSizeMb: 55,
         license: 'MIT',
         commercialUseAllowed: true,
         downloadUrl: 'https://example.invalid/ggml-base.bin',
@@ -51,7 +51,7 @@ Future<LocalModelManager> _installedWhisperManager() async {
       ),
     ],
   );
-  await manager.install('whisper-base');
+  await manager.install('whisper-burmese-base-q5');
   return manager;
 }
 

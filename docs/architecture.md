@@ -42,7 +42,7 @@ flowchart TB
 - **React + Rust (Tauri)** was considered: good desktop story, but the
   phone UI would run in a WebView.
 
-## Current reality (honest status, 0.1.2 in preparation)
+## Current reality (honest status, 0.1.3 in preparation)
 
 - The Rust core is real and unit-tested (`cargo test`); its only crate
   dependency is flutter_rust_bridge itself.
@@ -59,6 +59,14 @@ flowchart TB
   build yet and uses the Dart fallback.
 - The model manager core (download/verify/cache state machine) is real on
   both sides; no model source is pinned yet, so installs stay disabled.
+- FFmpeg export execution is real on native platforms: the plan runs as
+  a process with `-progress` streaming, cancellation, output-file
+  verification and honest missing-binary guidance
+  (`lib/core/ffmpeg_export_executor_io.dart`, pure parsers in
+  `lib/core/ffmpeg_tools.dart`). No FFmpeg binary is bundled yet
+  (LGPL/GPL choice in docs/building.md); the locator already checks the
+  bundled sidecar path. ffprobe extends duration probing to
+  MKV/WebM/MP3 when installed. Web export is honestly unavailable.
 - AI panels show model status only. No AI result is ever faked.
 
 ## FRB wiring status (verified 2026-12-15)
@@ -94,8 +102,9 @@ Remaining, in order:
 
 1. Verify cargokit native builds + a real bridge call on the next CI
    tag run (Android/Windows/Linux/macOS artifacts); fix forward if red.
-2. Bundled FFmpeg export execution with progress; ffprobe for
-   MKV/WebM/MP3 durations, thumbnails + waveform.
+2. Timeline thumbnails + waveform UI (extraction layer done); bundled
+   FFmpeg binary after the LGPL/GPL licensing choice; silent-clip
+   silence insertion in the export plan (probe-driven).
 3. Web: `flutter_rust_bridge_codegen build-web` wasm artifacts +
    cross-origin-isolation headers for the web lite build.
 4. Add native engines behind the Rust core: sherpa-onnx (captions +

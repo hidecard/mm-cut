@@ -22,9 +22,13 @@ possible); AI panels never fake a result.
 - [ ] Web wasm build of the Rust core (web uses Dart fallback today)
 - [x] Import real video (file_picker) with real MP4/MOV/WAV duration
       probing; unknown containers blocked, never guessed
-- [ ] Thumbnails + waveform; photo/audio import; MKV/WebM/MP3 probing
-      (with the FFmpeg stage)
-- [ ] Bundled FFmpeg export execution with progress (plan already generated)
+- [x] MKV/WebM/MP3 probing via ffprobe when installed (container parser
+      first for MP4/MOV/WAV); thumbnail/waveform extraction builders +
+      executor ready, timeline UI wiring remains
+- [ ] Photo/audio import; timeline thumbnails + waveform UI
+- [x] FFmpeg export execution with real progress + cancellation (native;
+      uses installed FFmpeg — bundled binary waits on the LGPL/GPL
+      licensing choice in docs/building.md; web honestly unavailable)
 - [ ] Project save/load (JSON), undo/redo
 - [x] Model manager core: download-once state machine, SHA-256 verify
       (pure Dart + pure Rust, known-answer tested), cache layout, delete,

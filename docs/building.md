@@ -55,11 +55,27 @@ all. Native cargokit linking is verified by these CI builds.
   a desktop build instead — never claim an APK exists unless it built.
 - **AI models are not in the repo.** They download once at runtime
   (stage 2+); see [ai-models.md](ai-models.md).
-- **FFmpeg export execution** is the next stage (bundled FFmpeg); today
-  the core generates and shows the export plan.
-- **Media import** probes MP4/MOV/WAV durations from container metadata;
-  MKV/WebM/MP3 probing arrives with FFmpeg. Unknown durations block the
-  import — they are never guessed.
+- **FFmpeg export execution** runs the core-generated plan as a real
+  process on native platforms with progress + cancellation
+  (`lib/core/ffmpeg_export_executor_io.dart`). Mm Cut does **not**
+  bundle an FFmpeg binary yet — see the licensing note below. The
+  locator searches, in order: user-configured path, `MM_CUT_FFMPEG` /
+  `MM_CUT_FFPROBE` environment variables, a bundled sidecar next to the
+  executable (`ffmpeg/ffmpeg`, `ffmpeg`), then `PATH`. Without FFmpeg
+  the Export panel says so plainly and nothing is exported. Web cannot
+  run local processes, so web export is honestly unavailable.
+- **FFmpeg licensing (read before bundling):** FFmpeg itself is
+  LGPL-2.1+, but common builds enable GPL components (e.g. libx264,
+  which the export plan uses) making the combined binary GPL. Shipping
+  a bundled binary therefore needs a deliberate choice: an LGPL build
+  without libx264 (switch encoder to a native/LGPL one and accept the
+  quality/size trade-off), or a GPL build with full GPL compliance
+  (license text, source offer, no linking restrictions beyond GPL).
+  Until that choice is made and license-checked per platform, Mm Cut
+  uses the user's installed FFmpeg and bundles nothing.
+- **Media import** probes MP4/MOV/WAV durations from container metadata,
+  and MKV/WebM/MP3/etc. via ffprobe when it is installed. Unknown
+  durations block the import — they are never guessed.
 - Web is a lite/preview target: the Rust core has no wasm build yet (Dart
   fallback), and heavy on-device AI / large-file export are native-app
   features.

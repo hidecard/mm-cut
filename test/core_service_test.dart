@@ -170,8 +170,8 @@ void main() {
     );
     expect(() => manager.stateOf('nope'), throwsArgumentError);
     expect(manager.stateOf('whisper-base'), ModelState.notInstalled);
-    // Whisper base is pinned now; with no downloader wired the install
-    // fails honestly instead of pretending. Unpinned entries refuse.
+    // Whisper base/small are pinned now; with no downloader wired the
+    // install fails honestly instead of pretending.
     await expectLater(manager.install('whisper-base'), throwsStateError);
     await expectLater(manager.install('whisper-small'), throwsStateError);
     await expectLater(manager.install('nope'), throwsArgumentError);

@@ -66,62 +66,78 @@ void main() {
   });
 
   group('LocalModelManager', () {
-    test('whisper base + u2netp + all 4 Nara voices pinned; rest unpinned', () {
-      final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
-      expect(base.installable, isTrue);
-      expect(base.unavailableReason, isNull);
-      expect(base.sizeBytes, 147951465);
-      expect(
-        base.sha256,
-        '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
-      );
-      expect(
-        base.downloadUrl,
-        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
-      );
-      expect(base.cachePath, 'models/whisper-base/ggml-base.bin');
-      final u2netp = modelCatalog.firstWhere((m) => m.id == 'u2netp');
-      expect(u2netp.installable, isTrue);
-      expect(u2netp.sizeBytes, 4574861);
-      expect(
-        u2netp.sha256,
-        '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
-      );
-      expect(u2netp.cachePath, 'models/u2netp/u2netp.onnx');
-      final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
-      expect(shoon.installable, isTrue);
-      expect(shoon.sizeBytes, 173121142);
-      for (final (id, size, sha) in [
-        (
-          'nara-mini-thazin',
-          173128771,
-          '7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea',
-        ),
-        (
-          'nara-mini-ko-banyar',
-          173125747,
-          'dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73',
-        ),
-        (
-          'nara-mini-htet-myat',
-          173127303,
-          'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
-        ),
-      ]) {
-        final spec = modelCatalog.firstWhere((m) => m.id == id);
-        expect(spec.installable, isTrue, reason: id);
-        expect(spec.sizeBytes, size, reason: id);
-        expect(spec.sha256, sha, reason: id);
-      }
-      final rest = modelCatalog.where(
-        (m) =>
-            m.id != 'whisper-base' &&
-            m.id != 'u2netp' &&
-            !m.id.startsWith('nara-mini-'),
-      );
-      expect(rest.every((m) => !m.installable), isTrue);
-      expect(rest.every((m) => m.unavailableReason != null), isTrue);
-    });
+    test(
+      'whisper base/small + u2netp + all 4 Nara voices pinned; rest unpinned',
+      () {
+        final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
+        expect(base.installable, isTrue);
+        expect(base.unavailableReason, isNull);
+        expect(base.sizeBytes, 147951465);
+        expect(
+          base.sha256,
+          '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
+        );
+        expect(
+          base.downloadUrl,
+          'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
+        );
+        expect(base.cachePath, 'models/whisper-base/ggml-base.bin');
+        final small = modelCatalog.firstWhere((m) => m.id == 'whisper-small');
+        expect(small.installable, isTrue);
+        expect(small.sizeBytes, 487601967);
+        expect(
+          small.sha256,
+          '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b',
+        );
+        expect(
+          small.downloadUrl,
+          'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin',
+        );
+        expect(small.cachePath, 'models/whisper-small/ggml-small.bin');
+        final u2netp = modelCatalog.firstWhere((m) => m.id == 'u2netp');
+        expect(u2netp.installable, isTrue);
+        expect(u2netp.sizeBytes, 4574861);
+        expect(
+          u2netp.sha256,
+          '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
+        );
+        expect(u2netp.cachePath, 'models/u2netp/u2netp.onnx');
+        final shoon = modelCatalog.firstWhere((m) => m.id == 'nara-mini-shoon');
+        expect(shoon.installable, isTrue);
+        expect(shoon.sizeBytes, 173121142);
+        for (final (id, size, sha) in [
+          (
+            'nara-mini-thazin',
+            173128771,
+            '7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea',
+          ),
+          (
+            'nara-mini-ko-banyar',
+            173125747,
+            'dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73',
+          ),
+          (
+            'nara-mini-htet-myat',
+            173127303,
+            'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
+          ),
+        ]) {
+          final spec = modelCatalog.firstWhere((m) => m.id == id);
+          expect(spec.installable, isTrue, reason: id);
+          expect(spec.sizeBytes, size, reason: id);
+          expect(spec.sha256, sha, reason: id);
+        }
+        final rest = modelCatalog.where(
+          (m) =>
+              m.id != 'whisper-base' &&
+              m.id != 'whisper-small' &&
+              m.id != 'u2netp' &&
+              !m.id.startsWith('nara-mini-'),
+        );
+        expect(rest.every((m) => !m.installable), isTrue);
+        expect(rest.every((m) => m.unavailableReason != null), isTrue);
+      },
+    );
 
     test(
       'install flow against a local fixture with the pinned shape',

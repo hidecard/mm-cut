@@ -4,7 +4,39 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.10 in preparation
+## [Unreleased] — 0.1.12 in preparation
+
+### Added
+
+- Nara Mini TTS inference wired in `mm-cut-tts` (ort feature):
+  reads the `.nara` package (encoder/decoder ONNX + voice.json),
+  phoneme-vocab tokenization, length-bucketed style selection,
+  encoder → duration expansion → decoder → real 24 kHz WAV.
+  Honest blocker: raw Burmese script needs Nara's G2P frontend
+  (pronunciation rules + lexicon), which is not inside the package
+  and not ported yet — the runner refuses it with that exact reason
+  instead of guessing. Synthesis smoke not yet run.
+
+- In-app background-removal execution end-to-end (`ai_jobs.dart`):
+  FFmpeg frame extraction → `mm-cut-matting` ONNX sidecar with the
+  installed u2netp model → FFmpeg alpha composite (transparent
+  ProRes 4444 `.mov` / blurred MP4 / solid-color MP4) → output
+  verified non-empty and the selected timeline clip replaced with
+  the composited file. Progress stages + Cancel (kills the running
+  FFmpeg/sidecar process). Blockers now also require FFmpeg, with
+  the exact env var to set; nothing is fabricated when a piece is
+  missing.
+- Auto-caption execution fixed end-to-end: Generate now actually
+  runs FFmpeg 16 kHz mono WAV extraction over the timeline trims
+  before whisper-cli transcription (previously it transcribed a
+  WAV path nothing had written). Progress + Cancel included.
+- Honest status: orchestration is unit-tested with fake process
+  runners (extract/matte/composite order, failure surfacing, empty
+  output refusal); a real matting smoke still depends on the ort
+  sidecar build proving out in CI / locally.
+- Version aligned at 0.1.12 (app + Rust crate + ONNX runner crate).
+
+## [0.1.10]
 
 ### Added
 

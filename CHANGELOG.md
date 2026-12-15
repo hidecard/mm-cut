@@ -4,7 +4,7 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.9 in preparation
+## [Unreleased] — 0.1.10 in preparation
 
 ### Added
 
@@ -36,9 +36,24 @@ follow [Semantic Versioning](https://semver.org/).
   matting inference is wired but not yet smoke-verified — first CI
   tag run and a local mask-stats smoke still have to prove it. No
   matte output is claimed.
-- Version aligned at 0.1.9 (app + Rust crate + ONNX runner crate).
+- Version aligned at 0.1.10 (app + Rust crate + ONNX runner crate).
 
 ### Fixed
+
+- v0.1.9 tag CI: every platform job passed and 12 release assets
+  attached (APK, setup.exe, DMG, DEB, zips, sidecars, SHA256SUMS),
+  but the three ONNX sidecar jobs failed to compile: CI resolved
+  ort 2.0.0-rc.13 and compiled a stale `matting.rs`
+  (`Session::builder()` without `&Environment`, unnamed
+  `ort::inputs!`), while the repo pins ort `=2.0.0-rc.15` and the
+  current code already uses the rc.15 API. The runner now also
+  reads the model's first input name from the session instead of
+  assuming one. Honest status: the ort-feature build still has not
+  completed in the dev VM (approval timed out while compiling
+  ort-sys), so this fix is verified against the rc.15 crate source
+  in the local registry cache, not by a finished local build; the
+  v0.1.10 tag CI run is the proof. No ONNX runner asset existed on
+  v0.1.9.
 
 - CI ONNX runner test step no longer passes `--offline` to
   `cargo test`: cargo still has to resolve the optional `ort`

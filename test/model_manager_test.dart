@@ -66,7 +66,7 @@ void main() {
   });
 
   group('LocalModelManager', () {
-    test('whisper base is pinned; the rest stay honestly unpinned', () {
+    test('whisper base + u2netp pinned; the rest stay honestly unpinned', () {
       final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
       expect(base.installable, isTrue);
       expect(base.unavailableReason, isNull);
@@ -80,7 +80,17 @@ void main() {
         'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
       );
       expect(base.cachePath, 'models/whisper-base/ggml-base.bin');
-      final rest = modelCatalog.where((m) => m.id != 'whisper-base');
+      final u2netp = modelCatalog.firstWhere((m) => m.id == 'u2netp');
+      expect(u2netp.installable, isTrue);
+      expect(u2netp.sizeBytes, 4574861);
+      expect(
+        u2netp.sha256,
+        '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
+      );
+      expect(u2netp.cachePath, 'models/u2netp/u2netp.onnx');
+      final rest = modelCatalog.where(
+        (m) => m.id != 'whisper-base' && m.id != 'u2netp',
+      );
       expect(rest.every((m) => !m.installable), isTrue);
       expect(rest.every((m) => m.unavailableReason != null), isTrue);
     });

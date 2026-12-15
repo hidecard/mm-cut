@@ -27,7 +27,7 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 | Background remove | U²-Net portable (u2netp, ONNX) | 4,574,861 B | Apache-2.0 / MIT | **Pinned** (below); salient-object matting |
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
-| AI voice (Burmese) | Nara Mini v1 (Kokoro-based, 4 voices, per-voice ONNX packages) | 173,121,142 B (Shoon) | Apache-2.0 | **Shoon pinned** (below); other voices pin after own verification |
+| AI voice (Burmese) | Nara Mini v1 (Kokoro-based, 4 voices, per-voice ONNX packages) | ~173 MB each | Apache-2.0 | **All 4 voices pinned** (below) |
 | AI voice (Burmese) | Piper Burmese voice | — | — | No official Burmese Piper voice found (checked 2026-12-15); community checkpoint is CC BY-SA + unintelligible, not used |
 | AI voice (Burmese) | Meta MMS-TTS `mms-tts-mya` | ~57 MB | **CC BY-NC 4.0** | **Non-commercial**: personal testing only, never the default in a public/commercial build |
 
@@ -62,6 +62,9 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 | U²-Net portable `u2netp.onnx` | https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx | 4,574,861 B | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | Apache-2.0 (U-2-Net LICENSE) / MIT (rembg LICENSE.txt) | 2026-12-15: downloaded, ONNX protobuf header checked, hashed, both licenses read firsthand; matting smoke test **not run** — no onnxruntime in the dev VM or its local package cache, stated plainly rather than faked |
 
 | Nara Mini v1 voice `nara-mini-1-shoon.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-shoon.nara | 173,121,142 B | `e31d74e809b4129d976c261105a8f9faa7c4cf772738c66f34d0e9cd0e978ce4` | Apache-2.0 (LICENSE read firsthand; NOTICE: Nara contributors, Kokoro by hexgrad, VoxCPM2 by OpenBMB — attribution must be preserved) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke test **not run** — no ONNX TTS runner in the dev VM, stated plainly rather than faked |
+| Nara Mini v1 voice `nara-mini-1-thazin.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-thazin.nara | 173,128,771 B | `7a5ebd0fada86a1c603d644a1964b41602593a59d337ab2b5380fc26225854ea` | Apache-2.0 (same LICENSE/NOTICE as Shoon) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke not run |
+| Nara Mini v1 voice `nara-mini-1-ko-banyar.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-ko-banyar.nara | 173,125,747 B | `dbddc4d0f17787ac4f29806d0c0a05317bc1560acaaf23f5fd56a25e65b31f73` | Apache-2.0 (same LICENSE/NOTICE as Shoon) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke not run |
+| Nara Mini v1 voice `nara-mini-1-htet-myat.nara` | https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/packages/nara-mini-1-htet-myat.nara | 173,127,303 B | `e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919` | Apache-2.0 (same LICENSE/NOTICE as Shoon) | 2026-12-15: downloaded, size + SHA-256 match upstream `SHA256SUMS`, zip contains encoder.onnx/decoder.onnx/voice.json/manifest.json; synthesis smoke not run |
 
 Attribution: Nara Mini v1 by Nara contributors (Apache-2.0, https://naraaudio.app,
 https://huggingface.co/YeeNyunn/nara-mini-v1), adapted from Kokoro (hexgrad,
@@ -85,7 +88,7 @@ model manager; it is never committed to this repo.
   fail verification are discarded, never cached.
 - Native boundaries exist: HTTPS downloader + on-disk storage with atomic
   `.part` writes (`lib/core/model_manager_io.dart`).
-- **Whisper base, u2netp and Nara Mini Shoon are installable** (pinned above); every other entry
+- **Whisper base, u2netp and all four Nara Mini voices are installable** (pinned above); every other entry
   still needs its real download URL, SHA-256 and exact size pinned
   from a verified source first. Until then those panels show the
   reason and keep install disabled.

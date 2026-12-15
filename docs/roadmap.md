@@ -79,7 +79,7 @@ possible); AI panels never fake a result.
 
 ## Stage 5 — AI voice (on-device, Burmese first)
 
-- [x] Offline Burmese TTS model pinned: Nara Mini v1 Shoon voice
+- [x] Offline Burmese TTS models pinned: all 4 Nara Mini v1 voices
       (Apache-2.0, verified download + SHA-256; MMS-TTS stays CC BY-NC
       personal-testing only). Other 3 Nara voices pin after own
       verification. No official Burmese Piper voice exists.
@@ -118,14 +118,25 @@ possible); AI panels never fake a result.
       (basic presets), freeze frame — export-verified, Rust
       mirror + FRB regen
 - [x] Keyframes (basic): zoom in/out animation preset per clip
-      (export zoompan, preview scale) (v0.1.20); free keyframes pending
+      (export zoompan, preview scale) (v0.1.20)
+- [x] Free keyframes (v0.1.24): scale/position/opacity points per
+      clip, linear interpolation in preview + export
+      (scale eval=frame + animated crop + geq opacity)
+- [x] All 4 Nara Mini v1 voices pinned (v0.1.24): Thazin,
+      Ko Banyar, Htet Myat download+SHA-256 verified like Shoon
 - [x] Project save/load JSON + undo/redo (v0.1.16); silent-clip
       silence insertion in export (v0.1.16)
 - [x] Multi-track audio (v0.1.23): multiple music/voice tracks,
       start offset + volume + loop, amix/adelay export
 - [x] Karaoke captions (v0.1.23): whisper -ojf word timing,
       ASS \\k burn-in
-- [ ] Music library (royalty-free, bundled/offline)
+- [x] Music library (v0.1.25): 8 procedural synth loops
+      generated on-device into cache (license-free, no download;
+      simple synth, not studio recordings)
+- [x] Signing prep (v0.1.25): Android keystore via
+      key.properties/env + CI secrets with debug-signed warning
+      fallback; Windows/macOS unsigned state documented in
+      docs/signing.md (no certificate yet — not signed)
 
 ### Feature matrix vs CapCut basics (honest, v0.1.20)
 
@@ -138,12 +149,12 @@ possible); AI panels never fake a result.
 | Auto caption / AI bg remove / AI voice | ✅ wired, model/sidecar dependent |
 | Photo clips, background music, rotate/flip, reverse | ✅ export + preview |
 | Transitions, stickers, text templates, freeze frame | ✅ export + preview sticker |
-| Keyframes | ⚠️ zoom in/out preset only (v0.1.20) |
+| Keyframes | ✅ free scale/position/opacity (v0.1.24) + zoom preset |
 | Silence auto-cut, noise reduction, caption styles | ✅ (v0.1.20) |
 | Undo/redo, project save/load | ✅ |
 | Multi-track audio | ✅ music/voice, offset+volume (v0.1.23) |
 | Karaoke captions | ✅ word timing ASS burn-in (v0.1.23) |
-| Bundled music library | ❌ |
+| Bundled music library | ✅ 8 procedural loops (v0.1.25) |
 
 ## Stage 7 — Platform releases
 

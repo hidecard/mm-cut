@@ -16,7 +16,8 @@ import '../core/models.dart';
 /// presets (colour matrix approximating the export
 /// `eq`/`colorbalance`/`hue` chain), fade opacity, text overlay,
 /// the caption cue at the playhead (in the selected caption style
-/// preset) and the zoom in/out animation preset are rendered
+/// preset), the zoom in/out animation preset and free keyframes
+/// (scale/position/opacity interpolation) are rendered
 /// live. Reverse/noise reduction cannot be played by a forward
 /// decoder, so they stay badges / thumbnail fallback.
 class PreviewFrame extends StatelessWidget {
@@ -61,13 +62,27 @@ class PreviewFrame extends StatelessWidget {
           children: [
             if (clip != null)
               Opacity(
-                opacity: previewFadeOpacity(clip, localTime),
+                opacity:
+                    previewFadeOpacity(clip, localTime) *
+                    previewKeyframe(clip, localTime).opacity,
                 child: ColorFiltered(
                   colorFilter: previewColorFilter(clip.filter),
-                  child: Transform.scale(
-                    key: const Key('preview-zoom'),
-                    scale: previewZoomScale(clip, localTime),
-                    child: _oriented(clip, _content(context, clip)),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final kf = previewKeyframe(clip, localTime);
+                      return Transform.translate(
+                        key: const Key('preview-keyframe'),
+                        offset: Offset(
+                          kf.offsetX * constraints.maxWidth,
+                          kf.offsetY * constraints.maxHeight,
+                        ),
+                        child: Transform.scale(
+                          key: const Key('preview-zoom'),
+                          scale: previewZoomScale(clip, localTime) * kf.scale,
+                          child: _oriented(clip, _content(context, clip)),
+                        ),
+                      );
+                    },
                   ),
                 ),
               )
@@ -279,6 +294,7 @@ class PreviewFrame extends StatelessWidget {
       if (clip.flipH) 'Flip H',
       if (clip.flipV) 'Flip V',
       if (clip.animation != AnimationPreset.none) clip.animation.label,
+      if (clip.keyframes.isNotEmpty) 'Keyframes ${clip.keyframes.length}',
       if (clip.noiseReduction) 'Denoise',
     ];
     if (badges.isEmpty) return const SizedBox.shrink();
@@ -417,3 +433,9 @@ double previewZoomScale(Clip clip, double localTime) {
   final t = (localTime / dur).clamp(0.0, 1.0).toDouble();
   return clip.animation == AnimationPreset.zoomIn ? 1 + 0.5 * t : 1.5 - 0.5 * t;
 }
+
+/// Interpolated free-keyframe values at [localTime], mirroring the
+/// export scale/crop/opacity chain. Identity without keyframes.
+({double scale, double offsetX, double offsetY, double opacity})
+previewKeyframe(Clip clip, double localTime) =>
+    keyframeAt(clip.keyframes, localTime.isFinite ? localTime : 0);

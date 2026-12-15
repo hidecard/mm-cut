@@ -19,6 +19,8 @@ import '../core/media_probe_factory.dart';
 import '../core/model_manager.dart';
 import '../core/model_manager_factory.dart';
 import '../core/models.dart';
+import '../core/music_cache.dart';
+import '../core/music_library.dart';
 import '../core/project_file.dart';
 import '../core/project_store.dart';
 import '../core/project_store_factory.dart';
@@ -69,6 +71,7 @@ class EditorScreen extends StatefulWidget {
     this.projectStore,
     this.silenceDetector,
     this.previewPlayerFactory,
+    this.musicLoopWriter,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -127,6 +130,10 @@ class EditorScreen extends StatefulWidget {
   /// decoded playback is unavailable (Windows/Linux/web).
   final PreviewPlayerFactory? previewPlayerFactory;
 
+  /// Injectable for tests; defaults to generating the procedural
+  /// loop WAV into the temp cache (null on web).
+  final MusicLoopWriter? musicLoopWriter;
+
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
@@ -168,6 +175,7 @@ class _EditorScreenState extends State<EditorScreen> {
   ];
 
   int _selected = 0;
+  int _selectedKeyframe = 0;
   double _playhead = 0;
   bool _playing = false;
   Timer? _timer;
@@ -741,6 +749,43 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     } catch (error) {
       if (mounted) _snack('Music import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Bundled procedural loop: generated on-device into the cache
+  /// (no download, no copyrighted audio), added as a looping
+  /// music track.
+  Future<void> _addBundledMusic(BundledLoop loop) async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final writer = widget.musicLoopWriter ?? writeBundledLoop;
+      final path = await writer(loop);
+      if (!mounted) return;
+      if (path == null) {
+        _snack(
+          'Bundled music needs the native app — web cannot write '
+          'the generated loop file.',
+        );
+        return;
+      }
+      final track = AudioTrack(
+        id: 'track-${++_trackCounter}',
+        name: '${loop.name} (bundled loop)',
+        sourcePath: path,
+        kind: AudioTrackKind.music,
+        volume: 0.5,
+        loop: true,
+        sourceDuration: loop.durationSeconds,
+      );
+      setState(() => _audioTracks.add(track));
+      _recordHistory();
+      _refreshExportPlan();
+      _snack('Music track added: ${loop.name} — offset/volume in Edit.');
+    } catch (error) {
+      if (mounted) _snack('Bundled music failed: $error');
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -1704,10 +1749,156 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
           ],
         ),
+        const Text('Slow zoom across the whole clip (preset).'),
+        const SizedBox(height: 12),
+        const Text('Keyframes (scale / position / opacity)'),
         const Text(
-          'Slow zoom across the whole clip. Preset only — free '
-          'keyframes are not in yet.',
+          'Add 2+ points; values interpolate linearly in preview '
+          'and export. Move the playhead into this clip, add a '
+          'point, then adjust it below.',
         ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            ActionChip(
+              key: const Key('keyframe-add'),
+              label: const Text('Add at playhead'),
+              onPressed: () {
+                final starts = widget.core.clipStartTimes(_clips);
+                final index = _clips.indexOf(clip);
+                final local = index < 0
+                    ? 0.0
+                    : (_playhead - starts[index])
+                          .clamp(0.0, clip.duration)
+                          .toDouble();
+                final at = keyframeAt(clip.keyframes, local);
+                setState(() {
+                  clip.keyframes = sortedKeyframes([
+                    ...clip.keyframes,
+                    Keyframe(
+                      time: local,
+                      scale: at.scale,
+                      offsetX: at.offsetX,
+                      offsetY: at.offsetY,
+                      opacity: at.opacity,
+                    ),
+                  ]);
+                  _selectedKeyframe = clip.keyframes.indexWhere(
+                    (k) => (k.time - local).abs() < 0.001,
+                  );
+                });
+                _recordHistory();
+                _refreshExportPlan();
+              },
+            ),
+            if (clip.keyframes.isNotEmpty)
+              ActionChip(
+                key: const Key('keyframe-clear'),
+                label: const Text('Clear keyframes'),
+                onPressed: () {
+                  setState(() {
+                    clip.keyframes = [];
+                    _selectedKeyframe = 0;
+                  });
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        if (clip.keyframes.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < clip.keyframes.length; i++)
+                ChoiceChip(
+                  key: Key('keyframe-chip-$i'),
+                  label: Text('${clip.keyframes[i].time.toStringAsFixed(1)}s'),
+                  selected: _selectedKeyframe == i,
+                  onSelected: (_) => setState(() => _selectedKeyframe = i),
+                ),
+            ],
+          ),
+          Builder(
+            builder: (context) {
+              final i = _selectedKeyframe.clamp(0, clip.keyframes.length - 1);
+              final kf = clip.keyframes[i];
+              Widget slider(
+                String label,
+                double value,
+                double min,
+                double max,
+                void Function(double) apply,
+              ) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$label: ${value.toStringAsFixed(2)}'),
+                  Slider(
+                    value: value.clamp(min, max).toDouble(),
+                    min: min,
+                    max: max,
+                    onChanged: (v) => setState(() => apply(v)),
+                    onChangeEnd: (_) {
+                      _recordHistory();
+                      _refreshExportPlan();
+                    },
+                  ),
+                ],
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  slider(
+                    'Scale',
+                    kf.scale,
+                    0.25,
+                    3,
+                    (v) => kf.scale = cleanKeyframeScale(v),
+                  ),
+                  slider(
+                    'Position X',
+                    kf.offsetX,
+                    -1,
+                    1,
+                    (v) => kf.offsetX = cleanKeyframeOffset(v),
+                  ),
+                  slider(
+                    'Position Y',
+                    kf.offsetY,
+                    -1,
+                    1,
+                    (v) => kf.offsetY = cleanKeyframeOffset(v),
+                  ),
+                  slider(
+                    'Opacity',
+                    kf.opacity,
+                    0,
+                    1,
+                    (v) => kf.opacity = cleanKeyframeOpacity(v),
+                  ),
+                  TextButton.icon(
+                    key: const Key('keyframe-delete'),
+                    icon: const Icon(Icons.delete_outline),
+                    label: Text(
+                      'Delete keyframe at '
+                      '${kf.time.toStringAsFixed(1)}s',
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        clip.keyframes.removeAt(i);
+                        _selectedKeyframe = 0;
+                      });
+                      _recordHistory();
+                      _refreshExportPlan();
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
         if (!clip.isImage && !clip.isFrozen)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -1794,6 +1985,34 @@ class _EditorScreenState extends State<EditorScreen> {
             },
           ),
         ],
+        const SizedBox(height: 12),
+        Text(
+          'Bundled music (license-free loops)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const Text(
+          'Procedural synth loops generated on this device — no '
+          'download and no copyrighted audio, so exports can use '
+          'them freely. Simple synth, not studio recordings.',
+        ),
+        for (final loop in bundledLoops)
+          Row(
+            children: [
+              const Icon(Icons.library_music_outlined, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${loop.name} · ${loop.mood} · ${loop.bpm} BPM · '
+                  '${loop.durationSeconds.toStringAsFixed(0)}s loop',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: _importing ? null : () => _addBundledMusic(loop),
+                child: const Text('Add'),
+              ),
+            ],
+          ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

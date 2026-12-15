@@ -620,7 +620,28 @@ jobs:
         env:
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
           CC_aarch64_linux_android: ${{ env.NDK }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
-        run: cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts
+          # ort-sys defaults to linking c++_shared on Android. The
+          # pyke ORT prebuilt was built with a different NDK than
+          # the runner's, so the staged libc++_shared.so lacked
+          # symbols it references (basic_ostringstream vtable) and
+          # the sidecars died with CANNOT LINK on phone (v0.1.33).
+          # Empty ORT_CXX_STDLIB stops ort-sys emitting any stdlib
+          # link lib; we static-link libc++ below instead, so no
+          # libc++_shared.so is needed at runtime at all.
+          ORT_CXX_STDLIB: ""
+        run: |
+          STL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android"
+          ls -la "$STL/libc++_static.a" "$STL/libc++abi.a"
+          # Whole-archive so every libc++ symbol the ORT prebuilt
+          # references (vtables included) is pulled in regardless
+          # of link order; exclude-libs keeps them unexported so
+          # they cannot interpose Flutter's own libc++.
+          UNWIND=""
+          [ -f "$STL/libunwind.a" ] && UNWIND="-C link-arg=$STL/libunwind.a"
+          # Target-specific rustflags: plain RUSTFLAGS would also
+          # hit host build-script links with Android archives.
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,--whole-archive -C link-arg=$STL/libc++_static.a -C link-arg=$STL/libc++abi.a $UNWIND -C link-arg=-Wl,--no-whole-archive -C link-arg=-Wl,--exclude-libs,libc++_static.a -C link-arg=-Wl,--exclude-libs,libc++abi.a"
+          cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts
       - name: Cross-build FFmpeg LGPL (NDK, arm64-v8a)
         run: |
           # Plain LGPL build: native codecs/filters only (mpeg4/aac
@@ -661,11 +682,21 @@ jobs:
           READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           for f in whisper-build/bin/whisper-cli ffmpeg-out/bin/ffmpeg ffmpeg-out/bin/ffprobe tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
             echo "== $f"; "$READELF" -d "$f" | grep NEEDED || true
-            # libc++_shared.so is allowlisted: the ort prebuilt needs
-            # the shared STL, so it is staged into jniLibs alongside
-            # the sidecars (same nativeLibraryDir, linker finds it).
-            bad=$("$READELF" -d "$f" | grep -o '\[.*\]' | tr -d '[]' | grep -vE '^(libc|libm|libdl|liblog|libstdc\+\+|libandroid|libz|libc\+\+_shared)\.so$' || true)
+            # No libc++_shared.so allowed: libc++ is static-linked
+            # into the ONNX runners (see cross-build step), and a
+            # staged shared STL from the wrong NDK is exactly what
+            # broke v0.1.33 on phone.
+            bad=$("$READELF" -d "$f" | grep -o '\[.*\]' | tr -d '[]' | grep -vE '^(libc|libm|libdl|liblog|libstdc\+\+|libandroid|libz)\.so$' || true)
             if [ -n "$bad" ]; then echo "Non-system NEEDED in $f: $bad"; exit 1; fi
+          done
+          # Undefined libc++ (__ndk1) symbols would mean the static
+          # STL link missed something and the binary would die with
+          # CANNOT LINK on phone — fail here instead.
+          NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          for f in tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
+            undef=$("$NM" -D -u "$f" | grep '__ndk1' || true)
+            if [ -n "$undef" ]; then echo "Undefined libc++ symbols in $f:"; echo "$undef"; exit 1; fi
+            echo "== $f: no undefined libc++ symbols"
           done
       - name: Package as jniLibs lib*.so
         run: |
@@ -681,12 +712,10 @@ jobs:
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts jni-out/libmm_cut_tts.so
           # ONNX Runtime shared lib, if the ort build produced one.
           find tools/mm-cut-onnx-runner/target/aarch64-linux-android/release -maxdepth 1 -name 'libonnxruntime*.so' -exec cp {} jni-out/ \; || true
-          # Shared C++ STL from the NDK: mm-cut-matting/tts NEEDED
-          # libc++_shared.so (ort prebuilt). Staged in the same
-          # jniLibs dir so it lands in nativeLibraryDir next to the
-          # sidecar executables and the linker resolves it at exec.
-          cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" jni-out/
-          ls -la jni-out/libc++_shared.so
+          # No libc++_shared.so staged: libc++ is static-linked
+          # into mm-cut-matting/tts (v0.1.34). The v0.1.33 staged
+          # copy came from a different NDK than the ort prebuilt
+          # and lacked symbols it references.
           file jni-out/*
           ls -la jni-out
       - uses: actions/upload-artifact@v4

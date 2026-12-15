@@ -81,9 +81,16 @@ const List<ModelSpec> modelCatalog = [
     job: AiJobKind.autoCaption,
     displayName: 'Whisper base (multilingual, Burmese + English)',
     fileName: 'ggml-base.bin',
-    approxSizeMb: 80,
+    approxSizeMb: 148,
     license: 'MIT',
     commercialUseAllowed: true,
+    // Pinned 2026-12-15 from the official whisper.cpp model host and
+    // verified firsthand: downloaded 147,951,465 bytes, ggml magic,
+    // SHA-256 below, HF repo card license MIT. See docs/ai-models.md.
+    downloadUrl:
+        'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
+    sha256: '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
+    sizeBytes: 147951465,
   ),
   ModelSpec(
     id: 'whisper-small',

@@ -4,6 +4,19 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.33] — 2026-12-15
+
+### Fixed
+
+- CI: Android sidecars NEEDED check failed — mm-cut-matting
+  (and tts) need `libc++_shared.so` (ort prebuilt shared STL).
+  Whisper/FFmpeg are now static system-only. The NDK
+  `libc++_shared.so` is now staged into jniLibs alongside the
+  sidecars (same nativeLibraryDir, linker resolves it at exec)
+  and allowlisted in the NEEDED check. **Honest note: the
+  v0.1.32 APK therefore shipped without the Android sidecars,
+  so export/AI still could not run on phone in that build.**
+
 ## [0.1.32] — 2026-12-15
 
 ### Fixed

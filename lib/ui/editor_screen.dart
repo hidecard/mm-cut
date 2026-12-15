@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/ai_jobs.dart';
 import '../core/ai_voice.dart';
@@ -11,13 +13,19 @@ import '../core/core_service.dart';
 import '../core/export_executor.dart';
 import '../core/export_executor_factory.dart';
 import '../core/file_picker_media_picker.dart';
+import '../core/image_bytes.dart';
 import '../core/media_import.dart';
 import '../core/media_probe_factory.dart';
 import '../core/model_manager.dart';
 import '../core/model_manager_factory.dart';
 import '../core/models.dart';
+import '../core/project_file.dart';
+import '../core/project_store.dart';
+import '../core/project_store_factory.dart';
+import '../core/temp_text_file.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
+import 'preview_frame.dart';
 
 enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
 
@@ -55,6 +63,7 @@ class EditorScreen extends StatefulWidget {
     this.backgroundRemoveJob,
     this.ttsRunner,
     this.thumbnailProvider,
+    this.projectStore,
   });
 
   /// Synchronous core for hot paths (playhead, trim sliders).
@@ -101,6 +110,9 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to FFmpeg thumbnails/waveforms
   /// when FFmpeg is located, honest placeholder otherwise.
   final ClipThumbnailProvider? thumbnailProvider;
+
+  /// Injectable for tests; defaults to file_picker project open/save.
+  final ProjectStore? projectStore;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -149,6 +161,10 @@ class _EditorScreenState extends State<EditorScreen> {
   AspectPreset _aspect = AspectPreset.vertical;
   EditorTool _tool = EditorTool.edit;
   int _exportHeight = 1920;
+  FitMode _fitMode = FitMode.pad;
+  bool _burnCaptions = false;
+  BackgroundTrack? _backgroundTrack;
+  final ProjectHistory _history = ProjectHistory();
   int _demoCounter = 3;
   int _cueCounter = 2;
   int _importCounter = 0;
@@ -165,6 +181,8 @@ class _EditorScreenState extends State<EditorScreen> {
       widget.mediaProbe ?? createDefaultMediaProbe();
   late final ExportExecutor _exportExecutor =
       widget.exportExecutor ?? createDefaultExportExecutor();
+  late final ProjectStore _projectStore =
+      widget.projectStore ?? createDefaultProjectStore();
   bool _exporting = false;
   double? _exportFraction;
   String? _exportStatus;
@@ -178,10 +196,12 @@ class _EditorScreenState extends State<EditorScreen> {
     _exportPlanText = widget.core
         .exportPlan(
           _clips,
-          settingsFor(_aspect, _exportHeight),
+          _settings,
           'mm-cut-export.mp4',
+          burnInSrtPath: _burnCaptions ? 'mm-cut-captions.srt' : null,
         )
         .join(' ');
+    _history.record(_snapshot());
     _refreshCoreVersion();
     _refreshSrt();
   }
@@ -202,11 +222,20 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => _srtPreview = srt);
   }
 
+  ExportSettings get _settings => settingsFor(
+    _aspect,
+    _exportHeight,
+    fitMode: _fitMode,
+    burnCaptions: _burnCaptions,
+    backgroundTrack: _backgroundTrack,
+  );
+
   Future<void> _refreshExportPlan() async {
     final plan = await _gateway.exportPlan(
       _clips,
-      settingsFor(_aspect, _exportHeight),
+      _settings,
       'mm-cut-export.mp4',
+      burnInSrtPath: _burnCaptions ? 'mm-cut-captions.srt' : null,
     );
     if (!mounted) return;
     setState(() => _exportPlanText = plan.join(' '));
@@ -256,6 +285,20 @@ class _EditorScreenState extends State<EditorScreen> {
 
   late final ClipThumbnailProvider _thumbs =
       widget.thumbnailProvider ?? createDefaultThumbnailProvider();
+
+  /// Preview image bytes per clip (photo file / video thumbnail),
+  /// cached so playhead ticks do not re-read or re-extract.
+  final Map<String, Future<Uint8List?>> _previewBytesCache = {};
+
+  Future<Uint8List?> _previewBytesFor(Clip clip) {
+    final key = '${clip.id}|${clip.sourcePath}|${clip.kind.name}';
+    return _previewBytesCache.putIfAbsent(
+      key,
+      () => clip.isImage
+          ? readImageBytes(clip.sourcePath)
+          : _thumbs.thumbnailFor(clip),
+    );
+  }
 
   late final TtsRunner _tts = widget.ttsRunner ?? createDefaultTtsRunner();
   final TextEditingController _voiceText = TextEditingController();
@@ -314,6 +357,84 @@ class _EditorScreenState extends State<EditorScreen> {
     return '$m:${s.toString().padLeft(2, '0')}.$tenth';
   }
 
+  // ---------- Project save/load + undo/redo ----------
+  MmCutProject _snapshot() => MmCutProject(
+    clips: _clips,
+    cues: _cues,
+    aspect: _aspect,
+    exportHeight: _exportHeight,
+    fitMode: _fitMode,
+    burnCaptions: _burnCaptions,
+    selectedIndex: _selected,
+    backgroundTrack: _backgroundTrack,
+  );
+
+  void _recordHistory() => _history.record(_snapshot());
+
+  void _applyProject(MmCutProject project) {
+    setState(() {
+      _clips
+        ..clear()
+        ..addAll(project.clips);
+      _cues
+        ..clear()
+        ..addAll(project.cues);
+      _aspect = project.aspect;
+      _exportHeight = project.exportHeight;
+      _fitMode = project.fitMode;
+      _burnCaptions = project.burnCaptions;
+      _backgroundTrack = project.backgroundTrack;
+      _selected = project.selectedIndex.clamp(0, _clips.length - 1);
+      _playhead = _playhead.clamp(0, _total);
+    });
+    _refreshSrt();
+    _refreshExportPlan();
+  }
+
+  void _undo() {
+    final project = _history.undo();
+    if (project == null) return;
+    _applyProject(project);
+    _snack('Undone.');
+  }
+
+  void _redo() {
+    final project = _history.redo();
+    if (project == null) return;
+    _applyProject(project);
+    _snack('Redone.');
+  }
+
+  Future<void> _saveProject() async {
+    try {
+      final path = await _projectStore.saveProject(
+        'project.mmcut.json',
+        utf8.encode(_snapshot().encode()),
+      );
+      if (path != null) _snack('Project saved: $path');
+    } catch (error) {
+      _snack('Project save failed: $error');
+    }
+  }
+
+  Future<void> _openProject() async {
+    try {
+      final picked = await _projectStore.pickProject();
+      if (picked == null) return;
+      final project = MmCutProject.decode(utf8.decode(picked.bytes));
+      if (!mounted) return;
+      _applyProject(project);
+      _recordHistory();
+      _snack(
+        'Project opened: ${picked.name} '
+        '(${project.clips.length} clips, ${project.cues.length} cues). '
+        'Media is referenced by path, not embedded.',
+      );
+    } catch (error) {
+      _snack('Project open failed: $error');
+    }
+  }
+
   Future<void> _split() async {
     final before = _clips.length;
     // Routed through the gateway: Rust core when linked, Dart fallback
@@ -325,6 +446,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ..clear()
         ..addAll(result);
     });
+    if (result.length != before) _recordHistory();
     _refreshExportPlan();
     if (result.length == before) {
       _snack('Move the playhead inside a clip to split it.');
@@ -340,7 +462,8 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       final source = await _mediaPicker.pickVideo();
       if (source == null) return; // user cancelled
-      final duration = await _mediaProbe.probeDurationSeconds(source);
+      final info = await _mediaProbe.probeInfo(source);
+      final duration = info.durationSeconds;
       if (!mounted) return;
       if (duration == null || !duration.isFinite || duration <= 0) {
         _snack(
@@ -355,15 +478,76 @@ class _EditorScreenState extends State<EditorScreen> {
         source,
         duration,
         id: 'import-$_importCounter',
+        hasAudio: info.hasAudio,
       );
       setState(() {
         _clips.add(clip);
         _selected = _clips.length - 1;
       });
+      _recordHistory();
       _refreshExportPlan();
-      _snack('Imported ${clip.name} (${_fmt(duration)}s).');
+      _snack(
+        'Imported ${clip.name} (${_fmt(duration)}s)'
+        '${clip.hasAudio ? '' : ' — silent clip, export adds silence'}.',
+      );
     } catch (error) {
       if (mounted) _snack('Import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Photo import: still image clip, display duration editable in the
+  /// edit panel (default 3s — a user choice, not a probed value).
+  Future<void> _importPhoto() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final source = await _mediaPicker.pickPhoto();
+      if (source == null || !mounted) return;
+      _importCounter++;
+      final clip = clipFromImage(source, id: 'import-$_importCounter');
+      setState(() {
+        _clips.add(clip);
+        _selected = _clips.length - 1;
+      });
+      _recordHistory();
+      _refreshExportPlan();
+      _snack(
+        'Imported photo ${clip.name} — shown for '
+        '${_fmt(clip.duration)}s (adjust in Edit).',
+      );
+    } catch (error) {
+      if (mounted) _snack('Photo import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Music import: background track mixed under clip audio in export,
+  /// looped to cover the timeline. Volume slider in the edit panel.
+  Future<void> _importMusic() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final source = await _mediaPicker.pickAudio();
+      if (source == null || !mounted) return;
+      final info = await _mediaProbe.probeInfo(source);
+      if (!mounted) return;
+      final track = backgroundTrackFromSource(
+        source,
+        durationSeconds: info.durationSeconds,
+      );
+      setState(() => _backgroundTrack = track);
+      _recordHistory();
+      _refreshExportPlan();
+      _snack(
+        'Background music: ${track.name}'
+        '${track.sourceDuration != null ? ' (${_fmt(track.sourceDuration!)}s, looped)' : ' (looped)'}'
+        ' — volume in Edit.',
+      );
+    } catch (error) {
+      if (mounted) _snack('Music import failed: $error');
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -379,6 +563,8 @@ class _EditorScreenState extends State<EditorScreen> {
       _selected = _selected.clamp(0, _clips.length - 1);
       _playhead = _playhead.clamp(0, _total);
     });
+    _recordHistory();
+    _refreshExportPlan();
   }
 
   void _moveSelected(int delta) {
@@ -389,6 +575,8 @@ class _EditorScreenState extends State<EditorScreen> {
       _clips.insert(target, clip);
       _selected = target;
     });
+    _recordHistory();
+    _refreshExportPlan();
   }
 
   void _addDemoClip() {
@@ -404,6 +592,8 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       _selected = _clips.length - 1;
     });
+    _recordHistory();
+    _refreshExportPlan();
   }
 
   void _snack(String message) {
@@ -420,27 +610,73 @@ class _EditorScreenState extends State<EditorScreen> {
     // window scrolls instead of overflowing.
     final isDesktop =
         size.width >= 900 || (size.width >= 640 && size.height < 560);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mm Cut'),
-        actions: [
-          if (MediaQuery.sizeOf(context).width >= 600)
-            const Chip(
-              avatar: Icon(Icons.lock_open, size: 16),
-              label: Text('Free · No API · On-device'),
-            )
-          else
-            const Tooltip(
-              message: 'Free · No API · On-device',
-              child: Icon(Icons.lock_open),
-            ),
-          const SizedBox(width: 12),
-        ],
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
+          if (!_editingText) _undo();
+        },
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): () {
+          if (!_editingText) _redo();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () {
+          if (!_editingText) _redo();
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Mm Cut'),
+            actions: [
+              IconButton(
+                tooltip: 'Undo (Ctrl+Z)',
+                onPressed: _history.canUndo ? _undo : null,
+                icon: const Icon(Icons.undo),
+              ),
+              IconButton(
+                tooltip: 'Redo (Ctrl+Shift+Z)',
+                onPressed: _history.canRedo ? _redo : null,
+                icon: const Icon(Icons.redo),
+              ),
+              IconButton(
+                tooltip: 'Open project (.mmcut.json)',
+                onPressed: _openProject,
+                icon: const Icon(Icons.folder_open_outlined),
+              ),
+              IconButton(
+                tooltip: 'Save project (.mmcut.json)',
+                onPressed: _saveProject,
+                icon: const Icon(Icons.save_outlined),
+              ),
+              if (MediaQuery.sizeOf(context).width >= 600)
+                const Chip(
+                  avatar: Icon(Icons.lock_open, size: 16),
+                  label: Text('Free · No API · On-device'),
+                )
+              else
+                const Tooltip(
+                  message: 'Free · No API · On-device',
+                  child: Icon(Icons.lock_open),
+                ),
+              const SizedBox(width: 12),
+            ],
+          ),
+          body: isDesktop
+              ? _desktopLayout()
+              : (size.height < 560 ? _scrollLayout() : _phoneLayout()),
+        ),
       ),
-      body: isDesktop
-          ? _desktopLayout()
-          : (size.height < 560 ? _scrollLayout() : _phoneLayout()),
     );
+  }
+
+  bool get _editingText {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    return focusContext != null &&
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
   Widget _desktopLayout() {
@@ -487,9 +723,16 @@ class _EditorScreenState extends State<EditorScreen> {
 
   // ---------- Preview ----------
   Widget _previewArea() {
-    final scheme = Theme.of(context).colorScheme;
     final clipIndex = widget.core.clipIndexAt(_clips, _playhead);
     final currentClip = clipIndex >= 0 ? _clips[clipIndex] : _selectedClip;
+    var localTime = 0.0;
+    if (clipIndex >= 0) {
+      var start = 0.0;
+      for (var i = 0; i < clipIndex; i++) {
+        start += _clips[i].duration;
+      }
+      localTime = (_playhead - start).clamp(0.0, _clips[clipIndex].duration);
+    }
     CaptionCue? currentCue;
     for (final cue in _cues) {
       if (cue.contains(_playhead)) currentCue = cue;
@@ -505,7 +748,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 ChoiceChip(
                   label: Text(preset.label),
                   selected: _aspect == preset,
-                  onSelected: (_) => setState(() => _aspect = preset),
+                  onSelected: (_) {
+                    setState(() => _aspect = preset);
+                    _recordHistory();
+                    _refreshExportPlan();
+                  },
                 ),
             ],
           ),
@@ -514,86 +761,32 @@ class _EditorScreenState extends State<EditorScreen> {
             child: Center(
               child: AspectRatio(
                 aspectRatio: _aspect.ratio,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        scheme.primaryContainer,
-                        scheme.tertiaryContainer,
-                      ],
-                    ),
-                  ),
-                  child: Stack(
-                    children: [
-                      Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.movie_outlined,
-                                  size: 56,
-                                  color: scheme.onPrimaryContainer,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  currentClip?.name ?? 'No clip',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                  textAlign: TextAlign.center,
-                                ),
-                                Text(
-                                  currentClip != null && currentClip.isDemo
-                                      ? 'Demo clip — use Import to add real video'
-                                      : (currentClip?.sourcePath ?? ''),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
+                child: currentClip == null
+                    ? const PreviewFrame(clip: null, localTime: 0)
+                    : FutureBuilder<Uint8List?>(
+                        future: _previewBytesFor(currentClip),
+                        builder: (context, snapshot) => PreviewFrame(
+                          clip: currentClip,
+                          localTime: localTime,
+                          cue: currentCue,
+                          imageBytes: snapshot.data,
+                          fitMode: _fitMode,
                         ),
                       ),
-                      if (currentCue != null)
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 16,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              currentCue.text,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          if (MediaQuery.sizeOf(context).height >= 560) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Preview approximates export; speed/volume/reverse = badges.',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 4),
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -647,6 +840,18 @@ class _EditorScreenState extends State<EditorScreen> {
                         tooltip: 'Import video',
                         onPressed: _importing ? null : _importVideo,
                         icon: const Icon(Icons.video_library_outlined),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Import photo',
+                        onPressed: _importing ? null : _importPhoto,
+                        icon: const Icon(Icons.photo_outlined),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Import music',
+                        onPressed: _importing ? null : _importMusic,
+                        icon: const Icon(Icons.music_note_outlined),
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
@@ -939,6 +1144,10 @@ class _EditorScreenState extends State<EditorScreen> {
               clip.trimEnd = r.end;
               _clampPlayhead();
             }),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
           ),
         ),
         Text('Trim end: ${_fmt(clip.trimEnd)}s'),
@@ -954,10 +1163,222 @@ class _EditorScreenState extends State<EditorScreen> {
               clip.trimEnd = r.end;
               _clampPlayhead();
             }),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
           ),
         ),
         Text(
           'Clip length on timeline: ${_fmt(clip.duration)}s · Total: ${_fmt(_total)}s',
+        ),
+        const SizedBox(height: 16),
+        Text('Speed: ${clip.effectiveSpeed.toStringAsFixed(2)}x'),
+        Slider(
+          value: clip.effectiveSpeed,
+          min: 0.25,
+          max: 4,
+          divisions: 15,
+          label: '${clip.effectiveSpeed.toStringAsFixed(2)}x',
+          onChanged: (v) => setState(() {
+            clip.speed = v;
+            _clampPlayhead();
+          }),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        Text(
+          'Volume: ${(clip.effectiveVolume * 100).round()}%'
+          '${clip.effectiveVolume == 0 ? ' (muted)' : ''}',
+        ),
+        Slider(
+          value: clip.effectiveVolume,
+          min: 0,
+          max: 2,
+          divisions: 20,
+          onChanged: (v) => setState(() => clip.volume = v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const Text('Filter (applied on export)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final f in FilterPreset.values)
+              ChoiceChip(
+                label: Text(f.label),
+                selected: clip.filter == f,
+                onSelected: (_) {
+                  setState(() => clip.filter = f);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text('Fade in: ${clip.fadeIn.toStringAsFixed(1)}s'),
+        Slider(
+          value: clip.fadeIn.clamp(0, 5).toDouble(),
+          min: 0,
+          max: 5,
+          divisions: 10,
+          onChanged: (v) => setState(() => clip.fadeIn = v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        Text('Fade out: ${clip.fadeOut.toStringAsFixed(1)}s'),
+        Slider(
+          value: clip.fadeOut.clamp(0, 5).toDouble(),
+          min: 0,
+          max: 5,
+          divisions: 10,
+          onChanged: (v) => setState(() => clip.fadeOut = v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: ValueKey('overlay-${clip.id}'),
+          initialValue: clip.textOverlay,
+          decoration: const InputDecoration(
+            labelText: 'Text overlay (burned into export)',
+            hintText: 'e.g. My vlog — Day 1',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (v) => clip.textOverlay = v,
+          onFieldSubmitted: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        if (clip.isImage) ...[
+          const SizedBox(height: 12),
+          Text('Photo duration: ${_fmt(clip.duration)}s'),
+          Slider(
+            value: clip.duration,
+            min: 0.5,
+            max: 60,
+            divisions: 119,
+            label: '${_fmt(clip.duration)}s',
+            onChanged: (v) => setState(() {
+              clip.imageDuration = v;
+              _clampPlayhead();
+            }),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text('Rotate / flip (applied on export)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final deg in [0, 90, 180, 270])
+              ChoiceChip(
+                label: Text('$deg°'),
+                selected: clip.rotationDeg == deg,
+                onSelected: (_) {
+                  setState(() => clip.rotationDeg = deg);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+            FilterChip(
+              label: const Text('Flip H'),
+              selected: clip.flipH,
+              onSelected: (v) {
+                setState(() => clip.flipH = v);
+                _recordHistory();
+                _refreshExportPlan();
+              },
+            ),
+            FilterChip(
+              label: const Text('Flip V'),
+              selected: clip.flipV,
+              onSelected: (v) {
+                setState(() => clip.flipV = v);
+                _recordHistory();
+                _refreshExportPlan();
+              },
+            ),
+          ],
+        ),
+        if (!clip.isImage)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Reverse clip'),
+            subtitle: const Text(
+              'Plays the trim window backwards in export. FFmpeg '
+              'buffers the whole window in memory — long clips are heavy.',
+            ),
+            value: clip.reversed,
+            onChanged: (v) {
+              setState(() => clip.reversed = v);
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+        const SizedBox(height: 12),
+        Text('Background music', style: Theme.of(context).textTheme.titleSmall),
+        if (_backgroundTrack == null)
+          const Text('None — import music to mix under clip audio.')
+        else ...[
+          Text(_backgroundTrack!.name),
+          Text(
+            'Music volume: '
+            '${(cleanVolume(_backgroundTrack!.volume) * 100).round()}%',
+          ),
+          Slider(
+            value: cleanVolume(_backgroundTrack!.volume),
+            min: 0,
+            max: 2,
+            divisions: 20,
+            onChanged: (v) => setState(
+              () => _backgroundTrack = _backgroundTrack!.copyWith(volume: v),
+            ),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              setState(() => _backgroundTrack = null);
+              _recordHistory();
+              _refreshExportPlan();
+            },
+            icon: const Icon(Icons.music_off_outlined),
+            label: const Text('Remove music'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: _importing ? null : _importPhoto,
+              icon: const Icon(Icons.photo_outlined),
+              label: const Text('Import photo'),
+            ),
+            FilledButton.icon(
+              onPressed: _importing ? null : _importMusic,
+              icon: const Icon(Icons.music_note_outlined),
+              label: const Text('Import music'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         FilledButton.icon(
@@ -1024,6 +1445,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () {
                       setState(() => _cues.remove(cue));
+                      _recordHistory();
                       _refreshSrt();
                     },
                   ),
@@ -1075,6 +1497,7 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       _cues.sort((a, b) => a.start.compareTo(b.start));
     });
+    _recordHistory();
     _refreshSrt();
   }
 
@@ -1140,6 +1563,7 @@ class _EditorScreenState extends State<EditorScreen> {
         }
         _cues.sort((a, b) => a.start.compareTo(b.start));
       });
+      _recordHistory();
       _refreshSrt();
     }
     controller.dispose();
@@ -1319,6 +1743,7 @@ class _EditorScreenState extends State<EditorScreen> {
             'Generated ${cues.length} cues — review and edit them '
             'in the Captions tab.';
       });
+      _recordHistory();
       _refreshSrt();
       _snack('Auto captions generated: ${cues.length} cues.');
     } on AiJobCancelled {
@@ -1403,7 +1828,7 @@ class _EditorScreenState extends State<EditorScreen> {
       }
       final index = _selected.clamp(0, _clips.length - 1);
       final clip = _clips[index];
-      final settings = settingsFor(_aspect, _exportHeight);
+      final settings = _settings;
       final outputPath = await _bgJob.run(
         clip: clip,
         modelPath: modelPath,
@@ -1429,6 +1854,8 @@ class _EditorScreenState extends State<EditorScreen> {
             'Background removed — clip replaced on the timeline '
             '(${_bgStyle.label}). Output: $outputPath';
       });
+      _recordHistory();
+      _refreshExportPlan();
       _snack('Background removed.');
     } on AiJobCancelled {
       if (mounted) {
@@ -1552,6 +1979,7 @@ class _EditorScreenState extends State<EditorScreen> {
             'Voice clip added (${clip.duration.toStringAsFixed(1)}s, '
             '${_voice.label}).';
       });
+      _recordHistory();
       _refreshExportPlan();
       _snack('AI voice clip added to the timeline.');
     } catch (error) {
@@ -1663,10 +2091,32 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       return;
     }
+    String? burnInSrtPath;
+    if (_burnCaptions) {
+      if (_cues.isEmpty) {
+        _snack(
+          'Caption burn-in is on but there are no cues — add captions '
+          'first, or turn burn-in off.',
+        );
+        return;
+      }
+      burnInSrtPath = await writeTempTextFile(
+        'mm-cut-captions.srt',
+        widget.core.captionsToSrt(_cues),
+      );
+      if (burnInSrtPath == null) {
+        _snack(
+          'Caption burn-in needs the native app (web cannot write the '
+          'SRT file or run FFmpeg). Nothing was exported.',
+        );
+        return;
+      }
+    }
     final plan = await _gateway.exportPlan(
       _clips,
-      settingsFor(_aspect, _exportHeight),
+      _settings,
       'mm-cut-export.mp4',
+      burnInSrtPath: burnInSrtPath,
     );
     if (!mounted) return;
     setState(() {
@@ -1699,7 +2149,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _exportPanel() {
-    final settings = settingsFor(_aspect, _exportHeight);
+    final settings = settingsFor(_aspect, _exportHeight, fitMode: _fitMode);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1718,10 +2168,47 @@ class _EditorScreenState extends State<EditorScreen> {
                 selected: _exportHeight == h,
                 onSelected: (_) {
                   setState(() => _exportHeight = h);
+                  _recordHistory();
                   _refreshExportPlan();
                 },
               ),
           ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Frame fill'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in FitMode.values)
+              ChoiceChip(
+                label: Text(m.label),
+                selected: _fitMode == m,
+                onSelected: (_) {
+                  setState(() => _fitMode = m);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Burn captions into video'),
+          subtitle: Text(
+            _cues.isEmpty
+                ? 'No caption cues yet — add or generate captions first.'
+                : '${_cues.length} cues burned in with the subtitles '
+                      'filter (system font; Burmese glyphs depend on '
+                      'installed fonts).',
+          ),
+          value: _burnCaptions,
+          onChanged: (v) {
+            setState(() => _burnCaptions = v);
+            _recordHistory();
+            _refreshExportPlan();
+          },
         ),
         const SizedBox(height: 12),
         const Row(

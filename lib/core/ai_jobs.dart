@@ -254,11 +254,16 @@ class AutoCaptionJob {
   String get statusLabel =>
       ffmpegPath == null ? ffmpegMissingMessage : whisper.statusLabel;
 
-  String? blocker({required ModelManager models, required List<Clip> clips}) {
+  String? blocker({
+    required ModelManager models,
+    required List<Clip> clips,
+    String modelId = 'whisper-burmese-base-q5',
+  }) {
     final base = autoCaptionBlocker(
       models: models,
       runner: whisper,
       clips: clips,
+      modelId: modelId,
     );
     if (base != null) return base;
     if (ffmpegPath == null) return ffmpegMissingMessage;

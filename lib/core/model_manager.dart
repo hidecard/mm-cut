@@ -77,6 +77,44 @@ class ModelSpec {
 /// downloads. See docs/ai-models.md.
 const List<ModelSpec> modelCatalog = [
   ModelSpec(
+    id: 'whisper-burmese-base-q5',
+    job: AiJobKind.autoCaption,
+    displayName: 'Whisper Burmese base q5 (recommended for Burmese)',
+    fileName: 'ggml-burmese-base-q5_0.bin',
+    approxSizeMb: 55,
+    license: 'Apache-2.0 (fine-tune) / MIT (OpenAI Whisper)',
+    commercialUseAllowed: true,
+    // Burmese fine-tune of OpenAI Whisper base by myandev
+    // (myandev/Whisper-Base-ASR, Apache-2.0), converted to ggml and
+    // q5_0-quantized by Mm Cut; hosted on the models-v1 release.
+    // Smoke 2026-12-15: near-exact on a 2.15s synthesized Burmese
+    // sample (one syllable off); real human speech untested.
+    // Attribution: myandev + OpenAI Whisper (MIT). docs/ai-models.md.
+    downloadUrl:
+        'https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-base-q5_0.bin',
+    sha256: '3ba2d84d5a512c4e391ec45cd50d07d14ffd4b48760e0ab06dd4fcdd3377319e',
+    sizeBytes: 55295450,
+  ),
+  ModelSpec(
+    id: 'whisper-burmese-small-q5',
+    job: AiJobKind.autoCaption,
+    displayName: 'Whisper Burmese small q5 (best Burmese quality, slower)',
+    fileName: 'ggml-burmese-small-q5_0.bin',
+    approxSizeMb: 175,
+    license: 'Apache-2.0 (fine-tune) / MIT (OpenAI Whisper)',
+    commercialUseAllowed: true,
+    // Burmese fine-tune of OpenAI Whisper small by thantzinphyo
+    // (thantzinphyo/Whisper-Small-ASR, Apache-2.0), converted to
+    // ggml and q5_0-quantized by Mm Cut; hosted on models-v1.
+    // Smoke 2026-12-15: exact transcript of a 2.15s synthesized
+    // Burmese sample; real human speech untested.
+    // Attribution: thantzinphyo + OpenAI Whisper (MIT).
+    downloadUrl:
+        'https://github.com/hidecard/mm-cut/releases/download/models-v1/ggml-burmese-small-q5_0.bin',
+    sha256: 'bfe666fdb038b10f9ab7203d01e7d2861b68e0fd65c726eb458260f19720bb8f',
+    sizeBytes: 175209680,
+  ),
+  ModelSpec(
     id: 'whisper-base',
     job: AiJobKind.autoCaption,
     displayName: 'Whisper base (multilingual, Burmese + English)',
@@ -95,7 +133,7 @@ const List<ModelSpec> modelCatalog = [
   ModelSpec(
     id: 'whisper-small',
     job: AiJobKind.autoCaption,
-    displayName: 'Whisper small (better Burmese accuracy, slower)',
+    displayName: 'Whisper small (multilingual, slower)',
     fileName: 'ggml-small.bin',
     approxSizeMb: 488,
     license: 'MIT',
@@ -103,7 +141,9 @@ const List<ModelSpec> modelCatalog = [
     // Pinned 2026-12-15 from the official whisper.cpp model host and
     // verified firsthand: downloaded 487,601,967 bytes, ggml magic,
     // SHA-256 below, HF repo card license MIT. Optional upgrade for
-    // Burmese captions; base stays the default. See docs/ai-models.md.
+    // Multilingual option; stock Whisper Burmese smoke-tested
+    // unusable 2026-12-15 — use the Burmese fine-tunes above for
+    // Burmese. See docs/ai-models.md.
     downloadUrl:
         'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin',
     sha256: '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b',

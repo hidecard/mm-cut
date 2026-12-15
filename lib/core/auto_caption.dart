@@ -14,8 +14,10 @@ import 'models.dart';
 /// - The job refuses when the model is not installed or no whisper
 ///   runner is available, with the exact reason. It never fabricates
 ///   cues.
-/// - Burmese is a lower-resource language for Whisper; the UI says
-///   captions need review, especially with the base model.
+/// - Stock Whisper Burmese smoke-tested unusable (2026-12-15);
+///   the Burmese fine-tunes are the Burmese picks (base q5 default,
+///   small q5 quality). Captions still need review — human-speech
+///   quality is untested.
 enum CaptionLanguage {
   auto('auto', 'Auto-detect'),
   burmese('my', 'Burmese (မြန်မာ)'),
@@ -302,7 +304,7 @@ String? autoCaptionBlocker({
   required ModelManager models,
   required WhisperRunner runner,
   required List<Clip> clips,
-  String modelId = 'whisper-base',
+  String modelId = 'whisper-burmese-base-q5',
 }) {
   if (clips.isEmpty) return 'Add a clip to the timeline first.';
   if (clips.any((c) => c.isDemo)) {

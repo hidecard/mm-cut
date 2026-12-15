@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.1.23 in preparation — editor + Rust core +
+> **Status: v0.1.25 in preparation — editor + Rust core +
 > native bridge + real media import + FFmpeg export.** The timeline editor,
 > caption editing, cargokit native linking of the Rust core
 > (Android/iOS/Linux/macOS/Windows), MP4/MOV/WAV import with real
@@ -81,13 +81,14 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
   editable word-timed captions
 - AI background removal on-device: MediaPipe / ONNX matting, replace with
   color / image / blur
-- AI voice on-device: offline Burmese TTS — Nara Mini v1 Shoon voice
-  (Apache-2.0) pinned + installable; synthesis lands with the ONNX
-  sidecar packaging step
+- AI voice on-device: offline Burmese TTS — all four Nara Mini v1
+  voices (Shoon, Thazin, Ko Banyar, Htet Myat; Apache-2.0) pinned
+  + installable, each download/SHA-256 verified
 - Bundled FFmpeg export execution (plan generation already works)
 - Thumbnails + waveform, photo/audio import, MKV/WebM/MP3 probing
 - Web wasm build of the Rust core (web uses the Dart fallback today)
-- Free keyframes, multi-track audio, bundled music library
+- Free keyframes (scale/position/opacity), multi-track audio
+  and the bundled procedural music library landed in v0.1.23-v0.1.25
 
 ## Architecture
 

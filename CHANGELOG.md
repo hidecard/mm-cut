@@ -4,9 +4,49 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.1.23 in preparation
+## [Unreleased] — 0.1.25 in preparation
 
 ### Added
+
+- Bundled music library: 8 license-free procedural loops (Calm
+  Pad, Upbeat Pluck, Lo-fi Chords, Bright Arp, Deep Pulse,
+  Morning Bells, Focus Drone, Happy Strum) synthesised on-device
+  from chord recipes into a cache WAV on first use and added as
+  a looping music track. No download and no copyrighted audio;
+  honest label in the UI — simple synth loops, not studio
+  recordings. Note tails wrap the loop end so `-stream_loop`
+  repeats seamlessly; peak-normalised, deterministic render.
+- Signing prep (docs/signing.md): Android release signing wired
+  via gitignored `android/key.properties` or
+  `MM_CUT_KEYSTORE_*`/`MM_CUT_KEY_*` env vars; CI decodes the
+  `ANDROID_KEYSTORE_BASE64` secret when present and otherwise
+  warns that the APK is debug-signed. Windows setup.exe and
+  macOS DMG remain unsigned/not notarized — documented with the
+  exact steps and checklist, not claimed as signed.
+- Version aligned at 0.1.25.
+
+### Added (0.1.24)
+
+- Free keyframes per clip: 2+ points (add at playhead, select,
+  delete, clear) with scale (0.25-3x), position X/Y (-1..1 of
+  frame) and opacity (0-1) sliders; values interpolate linearly
+  in preview (transform + opacity) and export (oversized black
+  pad + `scale(eval=frame)` + animated `crop`; constant opacity
+  via `colorchannelmixer`, varying opacity via exact `geq`
+  multiply, slower). Applied after the zoom preset; text/sticker
+  overlays stay fixed. Split keeps the interpolated boundary
+  value on both halves; keyframes persist in `.mmcut.json` +
+  undo/redo. Honest routing: keyframed export/split build
+  Dart-side until the Rust bridge schema grows (Rust chain
+  helper mirrors the format). Extreme offset+shrink clamps at
+  the export canvas edge.
+- All four Nara Mini v1 Burmese voices pinned + installable:
+  Thazin (173,128,771 B), Ko Banyar (173,125,747 B) and
+  Htet Myat (173,127,303 B) downloaded and SHA-256-verified
+  against upstream `SHA256SUMS` like Shoon (Apache-2.0, NOTICE
+  attribution preserved; see docs/ai-models.md). Synthesis
+  smoke still not run in the dev VM — stated, not faked.
+- Version aligned at 0.1.24.
 
 - Multi-track audio: import multiple music/voice tracks, each with
   its own volume (0-200%), start offset on the timeline and loop

@@ -39,6 +39,11 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 
 ### Working now
 
+- Home screen: projects list (thumbnail, rename, delete),
+  New project, and 6 one-tap templates (TikTok Captions,
+  YouTube Vlog, Square Promo, Karaoke, Cinematic, Photo
+  Slideshow) setting aspect/captions/look + bundled music;
+  projects autosave into the library
 - Timeline editor: selectable clips, trim start/end, split at playhead,
   delete, reorder (move left/right), add clip
 - Clip effects applied on export: speed 0.25x-4x, volume/mute,

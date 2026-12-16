@@ -4,6 +4,29 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.36] — 2026-12-16
+
+### Added
+
+- Home screen (CapCut-style): the app now opens on Projects —
+  New project button, project list with thumbnail (first clip),
+  name, clip count / duration / aspect / updated time, and
+  open / rename / delete. Every project autosaves from the
+  editor into the library (`projects/<id>.json`, atomic writes);
+  back button flushes the save before returning home. The
+  v0.1.35 single autosave draft migrates into the library as
+  "Restored draft" on first launch. Web projects are
+  session-only and labelled as such.
+- 6 one-tap templates on home and in the editor Edit panel:
+  TikTok Captions, YouTube Vlog, Square Promo, Karaoke Sing,
+  Cinematic, Photo Slideshow — each sets aspect + resolution,
+  caption style + burn-in, fit mode, clip filter / transition /
+  animation, an editable sample title, and adds its bundled
+  music loop (native only; web honestly skips the loop file).
+  Everything stays editable; user text/music is never replaced.
+- Blank projects are valid (empty timeline with Add-clip prompt);
+  project decode no longer rejects zero clips.
+
 ## [0.1.35] — 2026-12-16
 
 ### Added

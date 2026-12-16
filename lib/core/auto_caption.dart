@@ -304,16 +304,129 @@ String? autoCaptionBlocker({
   required ModelManager models,
   required WhisperRunner runner,
   required List<Clip> clips,
-  String modelId = 'whisper-burmese-base-q5',
+  String modelId = 'freecoco-asr-fp16',
 }) {
   if (clips.isEmpty) return 'Add a clip to the timeline first.';
   if (clips.any((c) => c.isDemo)) {
     return 'Demo clips have no real audio. Import a real video first.';
   }
   if (models.stateOf(modelId) != ModelState.installed) {
-    return 'Install the Whisper model first (one-time download, '
+    return 'Install the caption model first (one-time download, '
         'then fully offline).';
+  }
+  if (modelId == freecocoModelId &&
+      models.stateOf(freecocoVocabId) != ModelState.installed) {
+    return 'Install the freecoco vocabulary pack too (small, '
+        'one-time download).';
   }
   if (!runner.isAvailable) return runner.statusLabel;
   return null;
+}
+
+/// freecoco Burmese ASR catalog ids (default Burmese caption engine
+/// since v0.1.38; Whisper stays for English/multilingual).
+const String freecocoModelId = 'freecoco-asr-fp16';
+const String freecocoVocabId = 'freecoco-vocab';
+
+/// mm-cut-asr sidecar argument list.
+List<String> freecocoArgs({
+  required String modelPath,
+  required String vocabPath,
+  required String wavPath,
+  required String outputJsonPath,
+}) => [
+  '--model',
+  modelPath,
+  '--vocab',
+  vocabPath,
+  '--wav',
+  wavPath,
+  '--output',
+  outputJsonPath,
+];
+
+/// Parse mm-cut-asr JSON: {"segments":[{"startMs":..,"endMs":..,"text":..}]}
+/// Segment times are VAD chunk boundaries (<=10s), real media times.
+List<CaptionCue> parseFreecocoJson(
+  String jsonText, {
+  String idPrefix = 'auto',
+}) {
+  final decoded = jsonDecode(jsonText);
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('ASR output is not a JSON object.');
+  }
+  final segments = decoded['segments'];
+  if (segments is! List) {
+    throw const FormatException('ASR output has no segments list.');
+  }
+  final cues = <CaptionCue>[];
+  for (final segment in segments) {
+    if (segment is! Map<String, dynamic>) continue;
+    final text = (segment['text'] as String? ?? '').trim();
+    if (text.isEmpty) continue;
+    final fromMs = (segment['startMs'] as num?)?.toDouble();
+    final toMs = (segment['endMs'] as num?)?.toDouble();
+    if (fromMs == null || toMs == null || toMs <= fromMs) continue;
+    cues.add(
+      CaptionCue(
+        id: '$idPrefix-${cues.length + 1}',
+        start: fromMs / 1000.0,
+        end: toMs / 1000.0,
+        text: text,
+      ),
+    );
+  }
+  cues.sort((a, b) => a.start.compareTo(b.start));
+  return cues;
+}
+
+/// Process-backed freecoco ASR runner (mm-cut-asr sidecar).
+class ProcessFreecocoRunner {
+  ProcessFreecocoRunner({
+    required this.executable,
+    required this.starter,
+    required this.readTextFile,
+    required this.outputJsonPath,
+  });
+  final String executable;
+  final ProcessStarter starter;
+  final Future<String> Function(String path) readTextFile;
+  final String outputJsonPath;
+  ProcessHandle? _running;
+  void cancel() => _running?.kill();
+  bool get isAvailable => executable.isNotEmpty;
+  String get statusLabel => isAvailable
+      ? 'Burmese ASR runner: $executable (on-device)'
+      : 'Burmese ASR runner not found.';
+  Future<List<CaptionCue>> transcribe({
+    required String modelPath,
+    required String vocabPath,
+    required String wavPath,
+    void Function(String stage)? onProgress,
+  }) async {
+    if (!isAvailable) throw StateError(statusLabel);
+    onProgress?.call('Transcribing Burmese on-device (freecoco)…');
+    final handle = await starter(
+      executable,
+      freecocoArgs(
+        modelPath: modelPath,
+        vocabPath: vocabPath,
+        wavPath: wavPath,
+        outputJsonPath: outputJsonPath,
+      ),
+    );
+    _running = handle;
+    final stderr = StringBuffer();
+    final stderrDone = handle.stderrLines.listen(stderr.write).asFuture<void>();
+    final stdoutDone = handle.stdoutLines.drain<void>();
+    final exit = await handle.exitCode;
+    _running = null;
+    await Future.wait([stderrDone, stdoutDone]);
+    if (exit != 0) {
+      throw StateError(
+        'Burmese ASR failed (exit $exit): ${stderr.toString().trim()}',
+      );
+    }
+    return parseFreecocoJson(await readTextFile(outputJsonPath));
+  }
 }

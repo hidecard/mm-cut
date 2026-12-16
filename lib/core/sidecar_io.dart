@@ -108,6 +108,23 @@ WhisperRunner createWhisperRunner(
   );
 }
 
+/// freecoco Burmese ASR runner when located.
+ProcessFreecocoRunner? createFreecocoRunner(
+  SidecarLocator locator, {
+  ProcessStarter starter = ioProcessStarter,
+  String? tempDirPath,
+}) {
+  final exe = locator.locate(SidecarTool.asrRunner);
+  if (exe == null) return null;
+  final dir = tempDirPath ?? Directory.systemTemp.path;
+  return ProcessFreecocoRunner(
+    executable: exe,
+    starter: starter,
+    readTextFile: (path) => File(path).readAsString(),
+    outputJsonPath: '$dir/mm-cut-asr-segments.json',
+  );
+}
+
 /// Matting runner: real ONNX sidecar process when located.
 MattingRunner createMattingRunner(
   SidecarLocator locator, {
@@ -248,6 +265,7 @@ AutoCaptionJob createAutoCaptionJob(
     ffmpegPath: locator.locate(SidecarTool.ffmpeg),
     starter: starter,
     whisper: whisper ?? createWhisperRunner(locator, starter: starter),
+    freecoco: createFreecocoRunner(locator, starter: starter),
     wavPath: '$base/mm-cut-caption-audio.wav',
     ensureDir: _ensureDirIo,
     fileSize: _fileSizeIo,

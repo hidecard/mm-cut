@@ -56,6 +56,12 @@ enum SidecarTool {
     envVar: 'MM_CUT_TTS_RUNNER',
     label: 'TTS runner (ONNX)',
     androidLibName: 'libmm_cut_tts.so',
+  ),
+  asrRunner(
+    binaryName: 'mm-cut-asr',
+    envVar: 'MM_CUT_ASR_RUNNER',
+    label: 'Burmese ASR runner (freecoco ONNX)',
+    androidLibName: 'libmm_cut_asr.so',
   );
 
   const SidecarTool({

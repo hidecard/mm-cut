@@ -77,9 +77,41 @@ class ModelSpec {
 /// downloads. See docs/ai-models.md.
 const List<ModelSpec> modelCatalog = [
   ModelSpec(
+    id: 'freecoco-asr-fp16',
+    job: AiJobKind.autoCaption,
+    displayName: 'freecoco Burmese ASR (recommended, best human speech)',
+    fileName: 'freecoco-asr-fp16.onnx',
+    approxSizeMb: 39,
+    license: 'Apache-2.0',
+    commercialUseAllowed: true,
+    // freococo myanmar_asr (Apache-2.0), ONNX export by thura2,
+    // fp16 conversion by Mm Speech; hosted on mm-speech models-v1
+    // (verified live 2026-12-16). Mm Speech M0 spike on real human
+    // Burmese (FLEURS+OpenSLR-80, 17 clips <=12s): CER 1.50% vs
+    // Whisper fine-tune base 78% — hence the new default. Needs the
+    // freecoco-vocab pack below too. docs/ai-models.md.
+    downloadUrl:
+        'https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx',
+    sha256: '0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40',
+    sizeBytes: 39336215,
+  ),
+  ModelSpec(
+    id: 'freecoco-vocab',
+    job: AiJobKind.autoCaption,
+    displayName: 'freecoco Burmese vocabulary (needed with ASR above)',
+    fileName: 'freecoco-vocab.json',
+    approxSizeMb: 1,
+    license: 'Apache-2.0',
+    commercialUseAllowed: true,
+    downloadUrl:
+        'https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json',
+    sha256: '5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e',
+    sizeBytes: 60989,
+  ),
+  ModelSpec(
     id: 'whisper-burmese-base-q5',
     job: AiJobKind.autoCaption,
-    displayName: 'Whisper Burmese base q5 (recommended for Burmese)',
+    displayName: 'Whisper Burmese base q5 (legacy Burmese option)',
     fileName: 'ggml-burmese-base-q5_0.bin',
     approxSizeMb: 55,
     license: 'Apache-2.0 (fine-tune) / MIT (OpenAI Whisper)',

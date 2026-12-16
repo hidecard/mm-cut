@@ -235,6 +235,7 @@ class AutoCaptionJob {
     required this.ffmpegPath,
     required this.starter,
     required this.whisper,
+    this.freecoco,
     required this.wavPath,
     this.ensureDir = _noopDir,
     this.fileSize = _zeroSize,
@@ -247,6 +248,9 @@ class AutoCaptionJob {
   final ProcessStarter starter;
   final WhisperRunner whisper;
 
+  /// freecoco Burmese ASR runner; null/unavailable keeps Whisper path.
+  final ProcessFreecocoRunner? freecoco;
+
   /// Where the extracted 16 kHz WAV is written before transcription.
   final String wavPath;
   final EnsureDir ensureDir;
@@ -257,7 +261,9 @@ class AutoCaptionJob {
   bool _cancelRequested = false;
   bool _busy = false;
 
-  bool get isAvailable => ffmpegPath != null && whisper.isAvailable;
+  bool get isAvailable =>
+      ffmpegPath != null &&
+      (whisper.isAvailable || (freecoco?.isAvailable ?? false));
   bool get isRunning => _busy;
 
   String get statusLabel =>
@@ -266,11 +272,15 @@ class AutoCaptionJob {
   String? blocker({
     required ModelManager models,
     required List<Clip> clips,
-    String modelId = 'whisper-burmese-base-q5',
+    String modelId = freecocoModelId,
   }) {
+    if (modelId == freecocoModelId && !(freecoco?.isAvailable ?? false)) {
+      return 'Burmese ASR runner (mm-cut-asr) not found — update the '
+          'app or set MM_CUT_ASR_RUNNER.';
+    }
     final base = autoCaptionBlocker(
       models: models,
-      runner: whisper,
+      runner: modelId == freecocoModelId ? const _AvailableRunner() : whisper,
       clips: clips,
       modelId: modelId,
     );
@@ -284,6 +294,7 @@ class AutoCaptionJob {
     _running?.kill();
     final runner = whisper;
     if (runner is ProcessWhisperRunner) runner.cancel();
+    freecoco?.cancel();
   }
 
   /// Extract timeline audio, transcribe on-device, return real cues.
@@ -291,12 +302,24 @@ class AutoCaptionJob {
     required List<Clip> clips,
     required String modelPath,
     required CaptionLanguage language,
+    String modelId = freecocoModelId,
+    String? vocabPath,
     void Function(AiJobProgress progress)? onProgress,
   }) async {
     if (_busy) throw StateError('Auto caption is already running.');
     final ffmpeg = ffmpegPath;
     if (ffmpeg == null) throw StateError(ffmpegMissingMessage);
-    if (!whisper.isAvailable) throw StateError(whisper.statusLabel);
+    final useFreecoco = modelId == freecocoModelId;
+    if (useFreecoco) {
+      if (!(freecoco?.isAvailable ?? false)) {
+        throw StateError('Burmese ASR runner (mm-cut-asr) not found.');
+      }
+      if (vocabPath == null) {
+        throw StateError('freecoco vocabulary pack not installed.');
+      }
+    } else if (!whisper.isAvailable) {
+      throw StateError(whisper.statusLabel);
+    }
     _busy = true;
     _cancelRequested = false;
     try {
@@ -319,12 +342,21 @@ class AutoCaptionJob {
       }
       if (_cancelRequested) throw const AiJobCancelled();
       onProgress?.call(const AiJobProgress('Transcribing on-device…', 0.4));
-      final cues = await whisper.transcribe(
-        modelPath: modelPath,
-        wavPath: wavPath,
-        language: language,
-        onProgress: (stage) => onProgress?.call(AiJobProgress(stage, 0.4)),
-      );
+      final cues = useFreecoco
+          ? await freecoco!.transcribe(
+              modelPath: modelPath,
+              vocabPath: vocabPath!,
+              wavPath: wavPath,
+              onProgress: (stage) =>
+                  onProgress?.call(AiJobProgress(stage, 0.4)),
+            )
+          : await whisper.transcribe(
+              modelPath: modelPath,
+              wavPath: wavPath,
+              language: language,
+              onProgress: (stage) =>
+                  onProgress?.call(AiJobProgress(stage, 0.4)),
+            );
       if (_cancelRequested) throw const AiJobCancelled();
       onProgress?.call(const AiJobProgress('Captions generated.', 1));
       return cues;
@@ -333,4 +365,20 @@ class AutoCaptionJob {
       _running = null;
     }
   }
+}
+
+/// Runner placeholder when freecoco availability was already checked.
+class _AvailableRunner implements WhisperRunner {
+  const _AvailableRunner();
+  @override
+  bool get isAvailable => true;
+  @override
+  String get statusLabel => 'Burmese ASR runner available.';
+  @override
+  Future<List<CaptionCue>> transcribe({
+    required String modelPath,
+    required String wavPath,
+    required CaptionLanguage language,
+    void Function(String stage)? onProgress,
+  }) async => throw StateError(statusLabel);
 }

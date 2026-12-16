@@ -15,9 +15,9 @@ after a one-time model download.
 > duration probing and real FFmpeg export execution are in place; native
 > platform builds are verified by CI on release tags. Caption models
 > are pinned and installable (verified download + SHA-256), including
-> Burmese fine-tuned Whisper base q5 (recommended for Burmese) and
-> small q5 (quality) — smoke-tested 2026-12-15 on synthesized
-> Burmese (exact/near-exact; human speech untested), and
+> freecoco Burmese ASR (recommended for Burmese, CER 1.50% on real
+> human speech in the Mm Speech M0 spike) plus Whisper models for
+> English/multilingual, and
 > the unified sidecar locator enables each AI panel automatically
 > when its runner binary is present (CI builds the pinned
 > whisper.cpp sidecar for desktop on release tags; ONNX matting/TTS

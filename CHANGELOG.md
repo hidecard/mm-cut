@@ -4,6 +4,16 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.38] — 2026-12-16
+
+### Added
+- freecoco Burmese ASR is the new default Auto Caption engine
+  (`mm-cut-asr` ONNX sidecar, VAD chunks ≤10 s, timestamped cues).
+  Model + vocab pinned from mm-speech models-v1 (Apache-2.0;
+  freococo myanmar_asr, thura2 ONNX export, fp16 by Mm Speech).
+  Mm Speech M0 spike on real human Burmese: CER 1.50% vs Whisper
+  fine-tune base 78%. Whisper models remain for English/multilingual.
+
 ## [0.1.37] — 2026-12-16
 
 ### Added

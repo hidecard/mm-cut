@@ -26,6 +26,7 @@ import '../core/models.dart';
 import '../core/music_cache.dart';
 import '../core/music_library.dart';
 import '../core/project_file.dart';
+import '../core/project_templates.dart';
 import '../core/project_store.dart';
 import '../core/project_store_factory.dart';
 import '../core/silence_cut.dart';
@@ -79,6 +80,9 @@ class EditorScreen extends StatefulWidget {
     this.musicLoopWriter,
     this.draftStore,
     this.exportOutput,
+    this.initialProject,
+    this.projectName,
+    this.onAutosaveProject,
     this.isDark = true,
     this.onToggleTheme,
   });
@@ -150,6 +154,17 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the platform gallery /
   /// share / open-folder service.
   final ExportOutputService? exportOutput;
+
+  /// Project opened from the home screen (null = demo timeline /
+  /// legacy draft restore).
+  final MmCutProject? initialProject;
+
+  /// Name shown in the top bar when opened from home.
+  final String? projectName;
+
+  /// Autosave sink for the home-screen library entry; takes
+  /// precedence over [draftStore] when set.
+  final Future<void> Function(String projectJson)? onAutosaveProject;
 
   /// Dark editor theme is the default; toggle switches to light.
   final bool isDark;
@@ -277,13 +292,18 @@ class _EditorScreenState extends State<EditorScreen> {
           burnInSrtPath: _burnCaptions ? 'mm-cut-captions.srt' : null,
         )
         .join(' ');
+    final initial = widget.initialProject;
+    if (initial != null) {
+      _assignProject(initial);
+      _draftReady = true;
+    }
     _history.record(_snapshot());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncPreviewPlayer();
     });
     _refreshCoreVersion();
     _refreshSrt();
-    _restoreDraft();
+    if (widget.initialProject == null) _restoreDraft();
   }
 
   /// Restore the autosaved draft (if any) on launch. A corrupt or
@@ -315,7 +335,9 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Debounced autosave: every recorded change (the same hook
   /// undo/redo uses) schedules one draft write 800ms later.
   void _scheduleAutosave() {
-    if (widget.draftStore == null) return;
+    if (widget.draftStore == null && widget.onAutosaveProject == null) {
+      return;
+    }
     if (!_draftReady) {
       _editedBeforeRestore = true;
       return;
@@ -323,7 +345,12 @@ class _EditorScreenState extends State<EditorScreen> {
     _autosaveTimer?.cancel();
     _autosaveTimer = Timer(const Duration(milliseconds: 800), () async {
       try {
-        await widget.draftStore!.saveDraft(_snapshot().encode());
+        final json = _snapshot().encode();
+        if (widget.onAutosaveProject != null) {
+          await widget.onAutosaveProject!(json);
+        } else {
+          await widget.draftStore!.saveDraft(json);
+        }
       } catch (_) {
         // Autosave is best-effort; explicit project save still works.
       }
@@ -634,43 +661,104 @@ class _EditorScreenState extends State<EditorScreen> {
     _scheduleAutosave();
   }
 
+  /// Assign project fields without setState (initState-safe).
+  void _assignProject(MmCutProject project) {
+    _clips
+      ..clear()
+      ..addAll(project.clips);
+    _cues
+      ..clear()
+      ..addAll(project.cues);
+    _aspect = project.aspect;
+    _exportHeight = project.exportHeight;
+    _fitMode = project.fitMode;
+    _burnCaptions = project.burnCaptions;
+    _captionStyle = project.captionStyle;
+    _audioTracks
+      ..clear()
+      ..addAll(project.audioTracks);
+    // Legacy single background track migrates into the track list.
+    final legacy = project.backgroundTrack;
+    if (legacy != null &&
+        !_audioTracks.any((t) => t.sourcePath == legacy.sourcePath)) {
+      _audioTracks.insert(
+        0,
+        AudioTrack(
+          id: 'background',
+          name: legacy.name,
+          sourcePath: legacy.sourcePath,
+          volume: legacy.volume,
+          sourceDuration: legacy.sourceDuration,
+        ),
+      );
+    }
+    _selected = _clips.isEmpty
+        ? 0
+        : project.selectedIndex.clamp(0, _clips.length - 1);
+    _playhead = _playhead.clamp(0, _total);
+  }
+
   void _applyProject(MmCutProject project) {
-    setState(() {
-      _clips
-        ..clear()
-        ..addAll(project.clips);
-      _cues
-        ..clear()
-        ..addAll(project.cues);
-      _aspect = project.aspect;
-      _exportHeight = project.exportHeight;
-      _fitMode = project.fitMode;
-      _burnCaptions = project.burnCaptions;
-      _captionStyle = project.captionStyle;
-      _audioTracks
-        ..clear()
-        ..addAll(project.audioTracks);
-      // Legacy single background track migrates into the track list.
-      final legacy = project.backgroundTrack;
-      if (legacy != null &&
-          !_audioTracks.any((t) => t.sourcePath == legacy.sourcePath)) {
-        _audioTracks.insert(
-          0,
-          AudioTrack(
-            id: 'background',
-            name: legacy.name,
-            sourcePath: legacy.sourcePath,
-            volume: legacy.volume,
-            sourceDuration: legacy.sourceDuration,
-          ),
-        );
-      }
-      _selected = project.selectedIndex.clamp(0, _clips.length - 1);
-      _playhead = _playhead.clamp(0, _total);
-    });
+    setState(() => _assignProject(project));
     _refreshSrt();
     _refreshExportPlan();
     _scheduleAutosave();
+  }
+
+  /// One-tap template: aspect/captions/look + bundled music loop.
+  Future<void> _applyTemplate(ProjectTemplate template) async {
+    AudioTrack? track;
+    final loop = template.musicLoop;
+    if (loop != null) {
+      final writer = widget.musicLoopWriter ?? writeBundledLoop;
+      final path = await writer(loop);
+      if (path != null) {
+        track = AudioTrack(
+          id: 'track-template-${template.id}',
+          name: '${loop.name} (bundled loop)',
+          sourcePath: path,
+          kind: AudioTrackKind.music,
+          volume: 0.5,
+          loop: true,
+          sourceDuration: loop.durationSeconds,
+        );
+      }
+    }
+    if (!mounted) return;
+    _applyProject(template.apply(_snapshot(), musicTrack: track));
+    _recordHistory();
+    _snack(
+      track == null
+          ? 'Template applied: ${template.label}. Bundled music '
+                'needs the native app (web cannot write the loop).'
+          : 'Template applied: ${template.label} · ${template.burmeseLabel}',
+    );
+  }
+
+  Widget _templateChips() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Templates · ပုံစံများ',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in projectTemplates)
+              ActionChip(
+                avatar: const Icon(Icons.dashboard_customize, size: 16),
+                label: Text(t.label),
+                onPressed: () => _applyTemplate(t),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
   }
 
   void _undo() {
@@ -973,6 +1061,25 @@ class _EditorScreenState extends State<EditorScreen> {
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(
+            leading: Navigator.of(context).canPop()
+                ? IconButton(
+                    tooltip: 'Back to projects · ပရောဂျက်များသို့',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () async {
+                      // Flush autosave before leaving home.
+                      _autosaveTimer?.cancel();
+                      try {
+                        final json = _snapshot().encode();
+                        if (widget.onAutosaveProject != null) {
+                          await widget.onAutosaveProject!(json);
+                        } else {
+                          await widget.draftStore?.saveDraft(json);
+                        }
+                      } catch (_) {}
+                      if (context.mounted) Navigator.of(context).pop();
+                    },
+                  )
+                : null,
             titleSpacing: 12,
             title: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1006,7 +1113,8 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     if (size.width >= 1000)
                       Text(
-                        'Untitled project · Free · On-device',
+                        widget.projectName ??
+                            'Untitled project · Free · On-device',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
@@ -1568,183 +1676,202 @@ class _EditorScreenState extends State<EditorScreen> {
           // Clips keep a usable minimum width and the strip scrolls
           // horizontally instead of squeezing/overflowing with many clips.
           if (_clips.isEmpty)
-            _emptyState(
-              Icons.video_library_outlined,
-              'Timeline is empty · ဗီဒီယို ထည့်ပါ',
-              'Tap Add clip to import a video or photo and start editing.',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.video_library_outlined,
+                    size: 20,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Timeline is empty — tap Add clip · ဗီဒီယို ထည့်ပါ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             )
           else if (MediaQuery.sizeOf(context).height >= 560) ...[
             _timeRuler(),
             const SizedBox(height: 2),
           ],
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height < 560
-                ? 40
-                : (compact ? 56 : 64),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const pxPerSecond = 14.0;
-                const minClipWidth = 76.0;
-                final desired = [
-                  for (final clip in _clips)
-                    (clip.duration * pxPerSecond).clamp(
-                      minClipWidth,
-                      double.infinity,
-                    ),
-                ];
-                final desiredTotal = desired.fold(0.0, (a, b) => a + b);
-                final scale =
-                    desiredTotal > 0 && desiredTotal < constraints.maxWidth
-                    ? constraints.maxWidth / desiredTotal
-                    : 1.0;
-                final stripWidth = desiredTotal * scale;
-                var elapsed = 0.0;
-                var playheadX = 0.0;
-                for (var i = 0; i < _clips.length; i++) {
-                  final w = desired[i] * scale;
-                  if (_playhead <= elapsed + _clips[i].duration) {
-                    final frac = _clips[i].duration == 0
-                        ? 0.0
-                        : (_playhead - elapsed) / _clips[i].duration;
-                    playheadX = playheadX + w * frac.clamp(0.0, 1.0);
-                    break;
+          if (_clips.isNotEmpty)
+            SizedBox(
+              height: MediaQuery.sizeOf(context).height < 560
+                  ? 40
+                  : (compact ? 56 : 64),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const pxPerSecond = 14.0;
+                  const minClipWidth = 76.0;
+                  final desired = [
+                    for (final clip in _clips)
+                      (clip.duration * pxPerSecond).clamp(
+                        minClipWidth,
+                        double.infinity,
+                      ),
+                  ];
+                  final desiredTotal = desired.fold(0.0, (a, b) => a + b);
+                  final scale =
+                      desiredTotal > 0 && desiredTotal < constraints.maxWidth
+                      ? constraints.maxWidth / desiredTotal
+                      : 1.0;
+                  final stripWidth = desiredTotal * scale;
+                  var elapsed = 0.0;
+                  var playheadX = 0.0;
+                  for (var i = 0; i < _clips.length; i++) {
+                    final w = desired[i] * scale;
+                    if (_playhead <= elapsed + _clips[i].duration) {
+                      final frac = _clips[i].duration == 0
+                          ? 0.0
+                          : (_playhead - elapsed) / _clips[i].duration;
+                      playheadX = playheadX + w * frac.clamp(0.0, 1.0);
+                      break;
+                    }
+                    elapsed += _clips[i].duration;
+                    playheadX += w;
                   }
-                  elapsed += _clips[i].duration;
-                  playheadX += w;
-                }
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: stripWidth,
-                    child: Stack(
-                      children: [
-                        Row(
-                          children: [
-                            for (var i = 0; i < _clips.length; i++)
-                              SizedBox(
-                                width: desired[i] * scale,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  child: Semantics(
-                                    button: true,
-                                    selected: i == _selected,
-                                    label:
-                                        'Clip ${i + 1}: ${_clips[i].name}, '
-                                        '${_fmt(_clips[i].duration)} seconds',
-                                    child: InkWell(
-                                      onTap: () =>
-                                          setState(() => _selected = i),
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        height: compact ? 56 : 64,
-                                        decoration: BoxDecoration(
-                                          color: i == _selected
-                                              ? scheme.primary
-                                              : scheme.secondaryContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                          border: Border.all(
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: stripWidth,
+                      child: Stack(
+                        children: [
+                          Row(
+                            children: [
+                              for (var i = 0; i < _clips.length; i++)
+                                SizedBox(
+                                  width: desired[i] * scale,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                    ),
+                                    child: Semantics(
+                                      button: true,
+                                      selected: i == _selected,
+                                      label:
+                                          'Clip ${i + 1}: ${_clips[i].name}, '
+                                          '${_fmt(_clips[i].duration)} seconds',
+                                      child: InkWell(
+                                        onTap: () =>
+                                            setState(() => _selected = i),
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Container(
+                                          height: compact ? 56 : 64,
+                                          decoration: BoxDecoration(
                                             color: i == _selected
                                                 ? scheme.primary
-                                                : scheme.outlineVariant,
-                                            width: i == _selected ? 2.5 : 1,
+                                                : scheme.secondaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            border: Border.all(
+                                              color: i == _selected
+                                                  ? scheme.primary
+                                                  : scheme.outlineVariant,
+                                              width: i == _selected ? 2.5 : 1,
+                                            ),
                                           ),
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              // Real FFmpeg frame when available;
-                                              // honest placeholder icon otherwise
-                                              // (demo clip / no FFmpeg / failure).
-                                              FutureBuilder(
-                                                future: _thumbs.thumbnailFor(
-                                                  _clips[i],
-                                                ),
-                                                builder: (context, snapshot) {
-                                                  final bytes = snapshot.data;
-                                                  if (bytes == null) {
-                                                    return Icon(
-                                                      _clips[i].isDemo
-                                                          ? Icons.movie_outlined
-                                                          : Icons
-                                                                .image_not_supported_outlined,
-                                                      color: i == _selected
-                                                          ? scheme.onPrimary
-                                                          : scheme
-                                                                .onSecondaryContainer,
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                // Real FFmpeg frame when available;
+                                                // honest placeholder icon otherwise
+                                                // (demo clip / no FFmpeg / failure).
+                                                FutureBuilder(
+                                                  future: _thumbs.thumbnailFor(
+                                                    _clips[i],
+                                                  ),
+                                                  builder: (context, snapshot) {
+                                                    final bytes = snapshot.data;
+                                                    if (bytes == null) {
+                                                      return Icon(
+                                                        _clips[i].isDemo
+                                                            ? Icons
+                                                                  .movie_outlined
+                                                            : Icons
+                                                                  .image_not_supported_outlined,
+                                                        color: i == _selected
+                                                            ? scheme.onPrimary
+                                                            : scheme
+                                                                  .onSecondaryContainer,
+                                                      );
+                                                    }
+                                                    return Image.memory(
+                                                      bytes,
+                                                      fit: BoxFit.cover,
+                                                      gaplessPlayback: true,
                                                     );
-                                                  }
-                                                  return Image.memory(
-                                                    bytes,
-                                                    fit: BoxFit.cover,
-                                                    gaplessPlayback: true,
-                                                  );
-                                                },
-                                              ),
-                                              Positioned(
-                                                left: 0,
-                                                right: 0,
-                                                bottom: 0,
-                                                child: Container(
-                                                  color: Colors.black54,
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
+                                                  },
+                                                ),
+                                                Positioned(
+                                                  left: 0,
+                                                  right: 0,
+                                                  bottom: 0,
+                                                  child: Container(
+                                                    color: Colors.black54,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    child: Text(
+                                                      '${_clips[i].name} · '
+                                                      '${_fmt(_clips[i].duration)}s',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 11,
                                                       ),
-                                                  child: Text(
-                                                    '${_clips[i].name} · '
-                                                    '${_fmt(_clips[i].duration)}s',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize: 11,
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        Positioned(
-                          left: playheadX.clamp(0, stripWidth - 2),
-                          top: 0,
-                          bottom: 0,
-                          child: IgnorePointer(
-                            child: Container(
-                              width: 2.5,
-                              decoration: BoxDecoration(
-                                color: scheme.tertiary,
-                                borderRadius: BorderRadius.circular(2),
+                            ],
+                          ),
+                          Positioned(
+                            left: stripWidth <= 2
+                                ? 0
+                                : playheadX.clamp(0, stripWidth - 2),
+                            top: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 2.5,
+                                decoration: BoxDecoration(
+                                  color: scheme.tertiary,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
           if (_selectedClip != null && !_selectedClip!.isDemo)
             FutureBuilder(
               future: _thumbs.waveformFor(_selectedClip!),
@@ -1950,15 +2077,22 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _editPanel() {
     final clip = _selectedClip;
     if (clip == null) {
-      return _emptyState(
-        Icons.movie_outlined,
-        'No clip yet · ကလစ် မရှိသေးပါ',
-        'Import a video or photo from the timeline to start editing.',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _templateChips(),
+          _emptyState(
+            Icons.movie_outlined,
+            'No clip yet · ကလစ် မရှိသေးပါ',
+            'Import a video or photo from the timeline to start editing.',
+          ),
+        ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _templateChips(),
         Row(
           children: [
             Expanded(

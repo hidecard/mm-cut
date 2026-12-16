@@ -99,6 +99,7 @@ abstract final class MmCutTheme {
           shape: RoundedRectangleBorder(borderRadius: radius),
           textStyle: const TextStyle(
             fontFamily: 'Roboto',
+            fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -118,6 +119,7 @@ abstract final class MmCutTheme {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         labelStyle: const TextStyle(
           fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           fontWeight: FontWeight.w600,
           fontSize: 13,
         ),
@@ -129,6 +131,7 @@ abstract final class MmCutTheme {
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: 'Roboto',
+            fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
             fontSize: 11,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
@@ -157,12 +160,14 @@ abstract final class MmCutTheme {
         ),
         selectedLabelTextStyle: TextStyle(
           fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           color: scheme.primary,
           fontWeight: FontWeight.w700,
           fontSize: 11.5,
         ),
         unselectedLabelTextStyle: TextStyle(
           fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           color: scheme.onSurfaceVariant,
           fontSize: 11.5,
         ),

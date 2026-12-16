@@ -113,6 +113,35 @@ fn pinned_spec(
 
 pub fn model_catalog() -> Vec<ModelSpec> {
     vec![
+        // freecoco Burmese ASR (Apache-2.0, thura2 ONNX export,
+        // fp16 by Mm Speech), hosted on mm-speech models-v1,
+        // verified live 2026-12-16. Default Burmese caption engine:
+        // M0 spike CER 1.50% real human speech vs Whisper fine-tune
+        // 78%. Needs freecoco-vocab too.
+        pinned_spec(
+            "freecoco-asr-fp16",
+            AiJobKind::AutoCaption,
+            "freecoco Burmese ASR (recommended, best human speech)",
+            "freecoco-asr-fp16.onnx",
+            39,
+            "Apache-2.0",
+            true,
+            "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx",
+            "0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40",
+            39_336_215,
+        ),
+        pinned_spec(
+            "freecoco-vocab",
+            AiJobKind::AutoCaption,
+            "freecoco Burmese vocabulary (needed with ASR above)",
+            "freecoco-vocab.json",
+            1,
+            "Apache-2.0",
+            true,
+            "https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-vocab.json",
+            "5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e",
+            60_989,
+        ),
         // Burmese fine-tune of OpenAI Whisper base by myandev
         // (myandev/Whisper-Base-ASR, Apache-2.0), converted to ggml
         // + q5_0 by Mm Cut, hosted on the models-v1 release.
@@ -586,10 +615,10 @@ mod tests {
                 .unwrap()
                 .starts_with("https://github.com/hidecard/mm-cut/releases/download/models-v1/"));
         }
-        // Burmese base q5 is the first (recommended) caption model.
+        // freecoco is the first (recommended) caption model.
         assert_eq!(
             catalog_for(AiJobKind::AutoCaption)[0].id,
-            "whisper-burmese-base-q5"
+            "freecoco-asr-fp16"
         );
     }
 
@@ -620,7 +649,9 @@ mod tests {
             .filter(|m| {
                 !matches!(
                     m.id,
-                    "whisper-burmese-base-q5"
+                    "freecoco-asr-fp16"
+                        | "freecoco-vocab"
+                        | "whisper-burmese-base-q5"
                         | "whisper-burmese-small-q5"
                         | "whisper-base"
                         | "whisper-small"

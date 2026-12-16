@@ -4,6 +4,28 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.37] — 2026-12-16
+
+### Added
+
+- Voiceover recording (Android): Record button in the audio
+  section records the microphone (runtime RECORD_AUDIO
+  permission) to a 44.1kHz WAV and adds it as a voice track at
+  the playhead, with elapsed timer and waveform. Desktop/web
+  honestly report recording is Android-only in this build —
+  Import voice works everywhere.
+- Music auto-ducking in export (on by default, toggle in the
+  audio section): music is sidechain-compressed by voice tracks
+  (FFmpeg `sidechaincompress`) and pulled to 25% under caption
+  cues (volume envelope), so speech stays clear.
+- Beat markers: Detect beats on a music track runs simple
+  energy-onset detection (WAV parsed directly, other formats
+  decoded by FFmpeg; web honestly unavailable). Markers show on
+  a Beats strip under the timeline, persist in the project, and
+  Snap split to beat moves the playhead to the nearest beat
+  (loop-aware) and splits there. Quiet/legato music may yield
+  no markers — reported, never faked.
+
 ## [0.1.36] — 2026-12-16
 
 ### Added

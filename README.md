@@ -97,6 +97,9 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 - Web wasm build of the Rust core (web uses the Dart fallback today)
 - Free keyframes (scale/position/opacity), multi-track audio
   and the bundled procedural music library landed in v0.1.23-v0.1.25
+- Voiceover recording (Android mic → WAV voice track at the
+  playhead), music auto-ducking under voice/captions in export,
+  and beat markers with snap-split landed in v0.1.37
 
 ## Architecture
 

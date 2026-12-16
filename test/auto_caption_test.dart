@@ -145,7 +145,7 @@ void main() {
         runner: const UnavailableWhisperRunner(),
         clips: realClip,
       );
-      expect(blocker, contains('Install the Whisper model'));
+      expect(blocker, contains('Install the caption model'));
     });
 
     test('unavailable runner refuses honestly', () async {

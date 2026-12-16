@@ -147,6 +147,7 @@ void main() {
         ],
         modelPath: 'unused-in-smoke',
         language: CaptionLanguage.english,
+        modelId: 'whisper-base',
       );
       expect(cues.single.text, 'smoke');
       // 2s of 16kHz mono s16 = 64,000 bytes + WAV header.

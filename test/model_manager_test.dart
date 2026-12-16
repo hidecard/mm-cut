@@ -93,10 +93,10 @@ void main() {
             reason: id,
           );
         }
-        // Burmese base q5 is first = recommended caption model.
+        // freecoco is first = recommended Burmese caption model.
         expect(
           modelCatalog.firstWhere((m) => m.job == AiJobKind.autoCaption).id,
-          'whisper-burmese-base-q5',
+          'freecoco-asr-fp16',
         );
         final base = modelCatalog.firstWhere((m) => m.id == 'whisper-base');
         expect(base.installable, isTrue);
@@ -159,6 +159,7 @@ void main() {
         final rest = modelCatalog.where(
           (m) =>
               !m.id.startsWith('whisper-burmese-') &&
+              !m.id.startsWith('freecoco-') &&
               m.id != 'whisper-base' &&
               m.id != 'whisper-small' &&
               m.id != 'u2netp' &&

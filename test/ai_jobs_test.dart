@@ -275,6 +275,7 @@ void main() {
         clips: [realClip()],
         modelPath: '/models/ggml-base.bin',
         language: CaptionLanguage.burmese,
+        modelId: 'whisper-base',
       );
       expect(cues.single.text, 'hello');
       expect(starter.calls.length, 1);

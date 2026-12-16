@@ -126,6 +126,7 @@ void main() {
           models: manager,
           runner: whisper,
           clips: [_realClip()],
+          modelId: 'whisper-burmese-base-q5',
         ),
         isNull,
       );
@@ -134,6 +135,7 @@ void main() {
         models: manager,
         runner: createWhisperRunner(_locator({})),
         clips: [_realClip()],
+        modelId: 'whisper-burmese-base-q5',
       );
       expect(blocked, contains('MM_CUT_WHISPER_CLI'));
     });

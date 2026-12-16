@@ -455,7 +455,7 @@ class _EditorScreenState extends State<EditorScreen> {
   CaptionLanguage _captionLanguage = CaptionLanguage.burmese;
   // Burmese fine-tune is the recommended/default caption model;
   // stock multilingual models stay selectable for English.
-  String _captionModelId = 'whisper-burmese-base-q5';
+  String _captionModelId = freecocoModelId;
   bool _captioning = false;
   String? _captionStatus;
 
@@ -3581,8 +3581,9 @@ class _EditorScreenState extends State<EditorScreen> {
           _captionStatus ??
               blocker ??
               'Ready: audio is extracted locally and transcribed '
-                  'on-device. Burmese fine-tune is recommended for '
-                  'Burmese; captions still need review.',
+                  'on-device. freecoco is recommended for Burmese '
+                  '(best on real human speech); Whisper for English. '
+                  'Captions still need review.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -3612,6 +3613,10 @@ class _EditorScreenState extends State<EditorScreen> {
         clips: List.of(_clips),
         modelPath: modelPath,
         language: _captionLanguage,
+        modelId: _captionModelId,
+        vocabPath: _captionModelId == freecocoModelId
+            ? await _models.installedPathOf(freecocoVocabId)
+            : null,
         onProgress: (progress) {
           if (mounted) setState(() => _captionStatus = progress.stage);
         },

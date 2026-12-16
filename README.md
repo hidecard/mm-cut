@@ -39,6 +39,10 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 
 ### Working now
 
+- One-tap AI pack install (freecoco captions + u2netp + Nara
+  Shoon, ~207 MB once, then offline), Diagnostics screen that
+  really runs each sidecar and copies a bug-report text, and a
+  Burmese help sheet on first launch
 - Home screen: projects list (thumbnail, rename, delete),
   New project, and 6 one-tap templates (TikTok Captions,
   YouTube Vlog, Square Promo, Karaoke, Cinematic, Photo

@@ -4,6 +4,21 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.39] — 2026-12-16
+
+### Added
+- Diagnostics screen (home → စစ်ဆေးရန်): actually runs every
+  sidecar with a harmless probe (--help/-version) so link errors
+  (Android CANNOT LINK) show immediately, checks FFmpeg filters +
+  H.264 encoder, installed models and app storage, and copies a
+  plain-text report for bug reports.
+- One-tap AI pack install on home + diagnostics: freecoco ASR +
+  vocab, u2netp and Nara Shoon (~207 MB) sequentially with overall
+  progress; already-installed models are skipped and a failure
+  resumes where it left off.
+- Burmese help sheet on first launch (5 CapCut-easy steps) and
+  from the home help button.
+
 ## [0.1.38] — 2026-12-16
 
 ### Added

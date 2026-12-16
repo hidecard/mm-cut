@@ -7,6 +7,11 @@
          uses MediaStore with no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"/>
+    <!-- Voiceover recording (runtime permission, asked on first
+         Record tap; nothing is recorded without it). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone"
+        android:required="false"/>
     <application
         android:label="Mm Cut"
         android:name="${applicationName}"

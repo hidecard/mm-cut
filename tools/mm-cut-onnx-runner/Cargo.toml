@@ -1,6 +1,6 @@
 [package]
 name = "mm-cut-onnx-runner"
-version = "0.1.35"
+version = "0.1.36"
 edition = "2021"
 license = "MIT"
 description = "Mm Cut ONNX sidecar runners: mm-cut-matting (u2netp background removal) and mm-cut-tts (Nara Burmese voice)"

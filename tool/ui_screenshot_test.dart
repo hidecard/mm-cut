@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_cut/core/models.dart';
 import 'package:mm_cut/core/project_file.dart';
 import 'package:mm_cut/core/project_library.dart';
 import 'package:mm_cut/main.dart';
+import 'package:mm_cut/ui/editor_screen.dart';
+import 'package:mm_cut/ui/theme.dart';
 
 Future<void> pumpAt(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
@@ -154,6 +157,55 @@ void main() {
     await expectLater(
       find.byType(MmCutApp),
       matchesGoldenFile('../docs/ui-preview/ui-phone-export.png'),
+    );
+  });
+  testWidgets('ui phone audio voiceover beats', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MmCutTheme.dark(),
+        home: EditorScreen(
+          initialProject: MmCutProject(
+            clips: [
+              Clip(
+                id: 'c1',
+                name: 'Main clip',
+                sourcePath: 'demo://main',
+                sourceDuration: 12,
+              ),
+            ],
+            cues: const [],
+            audioTracks: [
+              AudioTrack(
+                id: 'm1',
+                name: 'Upbeat Pluck (bundled loop)',
+                sourcePath: '/tmp/loop.wav',
+                sourceDuration: 8,
+                beatMarkers: const [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('voiceover-record')),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('voiceover-record'))),
+      alignment: 0.25,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Record voiceover'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone-audio.png'),
     );
   });
   testWidgets('ui landscape no overlap', (tester) async {

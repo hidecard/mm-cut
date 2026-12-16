@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 
 import 'core/app_paths.dart';
 import 'core/draft_store.dart';
-import 'core/draft_store_factory.dart';
+import 'core/project_library.dart';
+import 'core/project_library_factory.dart';
 import 'core/sidecar_factory.dart';
 
 import 'core/bridge_core_service.dart';
 import 'core/rust_bridge.dart';
 import 'ui/editor_screen.dart';
+import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -41,7 +43,7 @@ Future<void> main() async {
   runApp(
     MmCutApp(
       gateway: createCoreGateway(),
-      draftStore: createDefaultDraftStore(),
+      projectLibrary: createDefaultProjectLibrary(),
     ),
   );
 }
@@ -52,7 +54,12 @@ Future<void> main() async {
 /// default (professional near-black stage); light mode via the
 /// top-bar toggle.
 class MmCutApp extends StatefulWidget {
-  const MmCutApp({super.key, this.gateway, this.draftStore});
+  const MmCutApp({
+    super.key,
+    this.gateway,
+    this.draftStore,
+    this.projectLibrary,
+  });
 
   /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
   final BridgeCoreService? gateway;
@@ -60,12 +67,21 @@ class MmCutApp extends StatefulWidget {
   /// Autosave draft store; null in tests (autosave off).
   final DraftStore? draftStore;
 
+  /// Projects library: when set, the app opens on the home
+  /// screen (projects + templates); null keeps the editor-first
+  /// flow used by tests.
+  final ProjectLibraryStore? projectLibrary;
+
   @override
   State<MmCutApp> createState() => _MmCutAppState();
 }
 
 class _MmCutAppState extends State<MmCutApp> {
   ThemeMode _mode = ThemeMode.dark;
+
+  void _toggleTheme() => setState(
+    () => _mode = _mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -75,16 +91,19 @@ class _MmCutAppState extends State<MmCutApp> {
       theme: MmCutTheme.light(),
       darkTheme: MmCutTheme.dark(),
       themeMode: _mode,
-      home: EditorScreen(
-        gateway: widget.gateway,
-        draftStore: widget.draftStore,
-        isDark: _mode == ThemeMode.dark,
-        onToggleTheme: () => setState(
-          () => _mode = _mode == ThemeMode.dark
-              ? ThemeMode.light
-              : ThemeMode.dark,
-        ),
-      ),
+      home: widget.projectLibrary != null
+          ? HomeScreen(
+              library: widget.projectLibrary!,
+              gateway: widget.gateway,
+              isDark: _mode == ThemeMode.dark,
+              onToggleTheme: _toggleTheme,
+            )
+          : EditorScreen(
+              gateway: widget.gateway,
+              draftStore: widget.draftStore,
+              isDark: _mode == ThemeMode.dark,
+              onToggleTheme: _toggleTheme,
+            ),
     );
   }
 }

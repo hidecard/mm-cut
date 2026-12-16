@@ -10,10 +10,14 @@
 //! parses and validates everything, then refuses with a clear
 //! message — it never fakes a matte or a voice.
 
+pub mod asr;
 pub mod g2p;
 mod g2p_data;
 pub mod nara;
+pub mod wav;
 
+#[cfg(feature = "ort")]
+pub mod asr_engine;
 #[cfg(feature = "ort")]
 pub mod matting;
 #[cfg(feature = "ort")]
@@ -31,6 +35,14 @@ pub struct MattingArgs {
     pub model: String,
     pub input_dir: String,
     pub output_dir: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct AsrArgs {
+    pub model: String,
+    pub vocab: String,
+    pub wav: String,
+    pub output_json: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -117,6 +129,49 @@ pub fn resize_rgb_bilinear(
 }
 
 /// Interleaved RGB bytes -> CHW f32 tensor normalized for U²-Net.
+pub fn parse_asr_args(args: &[String]) -> Result<AsrArgs, String> {
+    Ok(AsrArgs {
+        model: take_flag(args, "--model")?,
+        vocab: take_flag(args, "--vocab")?,
+        wav: take_flag(args, "--wav")?,
+        output_json: take_flag(args, "--output")?,
+    })
+}
+
+/// JSON for caption segments: {"segments":[{"startMs":..,"endMs":..,"text":".."}]}
+pub fn segments_json(segments: &[crate::asr::Segment]) -> String {
+    let mut out = String::from("{\"segments\":[");
+    for (i, s) in segments.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&format!(
+            "{{\"startMs\":{},\"endMs\":{},\"text\":\"{}\"}}",
+            s.start_ms,
+            s.end_ms,
+            json_escape(&s.text)
+        ));
+    }
+    out.push_str("]}");
+    out
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Matches the reference/rembg preprocessing: divide by the image's
 /// maximum pixel value (not 255), then per-channel ImageNet mean/std
 /// (mean 0.485/0.456/0.406, std 0.229/0.224/0.225).

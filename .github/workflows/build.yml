@@ -547,12 +547,12 @@ jobs:
       # to resolve the optional ort dependency from the index.
       - name: Build mm-cut-matting + mm-cut-tts (ort feature)
         working-directory: tools/mm-cut-onnx-runner
-        run: cargo build --release --features ort --bin mm-cut-matting --bin mm-cut-tts
+        run: cargo build --release --features ort --bin mm-cut-matting --bin mm-cut-tts --bin mm-cut-asr
       - name: Package sidecars folder
         shell: bash
         run: |
           mkdir -p sidecars
-          for bin in mm-cut-matting mm-cut-tts; do
+          for bin in mm-cut-matting mm-cut-tts mm-cut-asr; do
             if [ -f "tools/mm-cut-onnx-runner/target/release/${bin}.exe" ]; then
               cp "tools/mm-cut-onnx-runner/target/release/${bin}.exe" sidecars/
             else
@@ -641,7 +641,7 @@ jobs:
           # Target-specific rustflags: plain RUSTFLAGS would also
           # hit host build-script links with Android archives.
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,--whole-archive -C link-arg=$STL/libc++_static.a -C link-arg=$STL/libc++abi.a $UNWIND -C link-arg=-Wl,--no-whole-archive -C link-arg=-Wl,--exclude-libs,libc++_static.a -C link-arg=-Wl,--exclude-libs,libc++abi.a"
-          cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts
+          cargo build --release --features ort --target aarch64-linux-android --bin mm-cut-matting --bin mm-cut-tts --bin mm-cut-asr
       - name: Cross-build FFmpeg LGPL (NDK, arm64-v8a)
         run: |
           # Plain LGPL build: native codecs/filters only (mpeg4/aac
@@ -680,7 +680,7 @@ jobs:
       - name: Verify sidecar NEEDED libs are system-only
         run: |
           READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for f in whisper-build/bin/whisper-cli ffmpeg-out/bin/ffmpeg ffmpeg-out/bin/ffprobe tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
+          for f in whisper-build/bin/whisper-cli ffmpeg-out/bin/ffmpeg ffmpeg-out/bin/ffprobe tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-asr; do
             echo "== $f"; "$READELF" -d "$f" | grep NEEDED || true
             # No libc++_shared.so allowed: libc++ is static-linked
             # into the ONNX runners (see cross-build step), and a
@@ -693,7 +693,7 @@ jobs:
           # STL link missed something and the binary would die with
           # CANNOT LINK on phone — fail here instead.
           NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          for f in tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts; do
+          for f in tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-asr; do
             undef=$("$NM" -D -u "$f" | grep '__ndk1' || true)
             if [ -n "$undef" ]; then echo "Undefined libc++ symbols in $f:"; echo "$undef"; exit 1; fi
             echo "== $f: no undefined libc++ symbols"
@@ -710,6 +710,7 @@ jobs:
           file jni-out/libffmpeg.so jni-out/libffprobe.so
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-matting jni-out/libmm_cut_matting.so
           cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-tts jni-out/libmm_cut_tts.so
+          cp tools/mm-cut-onnx-runner/target/aarch64-linux-android/release/mm-cut-asr jni-out/libmm_cut_asr.so
           # ONNX Runtime shared lib, if the ort build produced one.
           find tools/mm-cut-onnx-runner/target/aarch64-linux-android/release -maxdepth 1 -name 'libonnxruntime*.so' -exec cp {} jni-out/ \; || true
           # No libc++_shared.so staged: libc++ is static-linked

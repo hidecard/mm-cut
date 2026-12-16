@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mm_cut/core/models.dart';
+import 'package:mm_cut/core/project_file.dart';
+import 'package:mm_cut/core/project_library.dart';
 import 'package:mm_cut/main.dart';
 
 Future<void> pumpAt(WidgetTester tester, Size size) async {
@@ -42,8 +45,70 @@ Future<void> loadRealFonts() async {
   ]);
 }
 
+MmCutApp homeApp() {
+  MmCutProject sample() => MmCutProject(
+    clips: [
+      Clip(
+        id: 'c1',
+        name: 'Intro',
+        sourcePath: 'demo://intro',
+        sourceDuration: 12,
+      ),
+      Clip(
+        id: 'c2',
+        name: 'Main',
+        sourcePath: 'demo://main',
+        sourceDuration: 20,
+      ),
+    ],
+    cues: const [],
+  );
+  return MmCutApp(
+    projectLibrary: InMemoryProjectLibraryStore([
+      ProjectEntry(
+        id: 'a',
+        name: 'My Vlog · ခရီးသွား',
+        updatedAtMs: 1765800000000,
+        projectJson: sample().encode(),
+      ),
+      ProjectEntry(
+        id: 'b',
+        name: 'TikTok Captions',
+        updatedAtMs: 1765700000000,
+        projectJson: sample().encode(),
+      ),
+    ]),
+  );
+}
+
+Future<void> pumpHomeAt(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(homeApp());
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(loadRealFonts);
+  testWidgets('ui home phone dark', (tester) async {
+    await pumpHomeAt(tester, const Size(390, 844));
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-phone-dark.png'),
+    );
+  });
+  testWidgets('ui home phone light', (tester) async {
+    await pumpHomeAt(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-phone-light.png'),
+    );
+  });
   testWidgets('ui phone dark', (tester) async {
     await pumpAt(tester, const Size(390, 844));
     expect(tester.takeException(), isNull);

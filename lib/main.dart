@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'core/app_paths.dart';
 import 'core/draft_store.dart';
 import 'core/project_library.dart';
+import 'core/onboarding.dart';
+import 'core/model_manager.dart';
+import 'core/onboarding_factory.dart';
 import 'core/project_library_factory.dart';
 import 'core/sidecar_factory.dart';
 
@@ -44,6 +47,7 @@ Future<void> main() async {
     MmCutApp(
       gateway: createCoreGateway(),
       projectLibrary: createDefaultProjectLibrary(),
+      onboardingStore: createDefaultOnboardingStore(),
     ),
   );
 }
@@ -59,6 +63,8 @@ class MmCutApp extends StatefulWidget {
     this.gateway,
     this.draftStore,
     this.projectLibrary,
+    this.onboardingStore,
+    this.homeModelManager,
   });
 
   /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
@@ -71,6 +77,10 @@ class MmCutApp extends StatefulWidget {
   /// screen (projects + templates); null keeps the editor-first
   /// flow used by tests.
   final ProjectLibraryStore? projectLibrary;
+  final OnboardingStore? onboardingStore;
+
+  /// Injectable AI-pack manager for home (tests/screenshots).
+  final LocalModelManager? homeModelManager;
 
   @override
   State<MmCutApp> createState() => _MmCutAppState();
@@ -97,6 +107,8 @@ class _MmCutAppState extends State<MmCutApp> {
               gateway: widget.gateway,
               isDark: _mode == ThemeMode.dark,
               onToggleTheme: _toggleTheme,
+              onboardingStore: widget.onboardingStore,
+              modelManager: widget.homeModelManager,
             )
           : EditorScreen(
               gateway: widget.gateway,

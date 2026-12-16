@@ -4,6 +4,25 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.35] — 2026-12-16
+
+### Added
+
+- Export presets — one tap sets aspect + resolution:
+  TikTok / Reels 9:16 1080×1920, YouTube 16:9 1920×1080,
+  Square 1:1 1080×1080.
+- Export saves to the phone gallery automatically on Android
+  (MediaStore `Movies/Mm Cut`, no permission on Android 10+;
+  `WRITE_EXTERNAL_STORAGE` maxSdk 28 for older), with a Share
+  button (system share sheet via FileProvider) and Open folder
+  after export. Export files are timestamped so repeats never
+  overwrite earlier videos. Desktop shows the file path and
+  opens the containing folder.
+- Autosave draft: every edit is saved (debounced, atomic write)
+  to the app files dir and restored on next launch with a
+  "Draft restored" notice and a Clear draft button. Media stays
+  referenced by path. Web autosave is honestly unavailable.
+
 ## [0.1.34] — 2026-12-16
 
 ### Fixed

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/app_paths.dart';
+import 'core/draft_store.dart';
+import 'core/draft_store_factory.dart';
 import 'core/sidecar_factory.dart';
 
 import 'core/bridge_core_service.dart';
@@ -36,7 +38,12 @@ Future<void> main() async {
       // Channel unavailable: sidecars stay honestly unavailable.
     }
   }
-  runApp(MmCutApp(gateway: createCoreGateway()));
+  runApp(
+    MmCutApp(
+      gateway: createCoreGateway(),
+      draftStore: createDefaultDraftStore(),
+    ),
+  );
 }
 
 /// Mm Cut — free, no-API, on-device cross-platform video editor.
@@ -45,10 +52,13 @@ Future<void> main() async {
 /// default (professional near-black stage); light mode via the
 /// top-bar toggle.
 class MmCutApp extends StatefulWidget {
-  const MmCutApp({super.key, this.gateway});
+  const MmCutApp({super.key, this.gateway, this.draftStore});
 
   /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
   final BridgeCoreService? gateway;
+
+  /// Autosave draft store; null in tests (autosave off).
+  final DraftStore? draftStore;
 
   @override
   State<MmCutApp> createState() => _MmCutAppState();
@@ -67,6 +77,7 @@ class _MmCutAppState extends State<MmCutApp> {
       themeMode: _mode,
       home: EditorScreen(
         gateway: widget.gateway,
+        draftStore: widget.draftStore,
         isDark: _mode == ThemeMode.dark,
         onToggleTheme: () => setState(
           () => _mode = _mode == ThemeMode.dark

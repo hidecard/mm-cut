@@ -7,6 +7,9 @@ import 'package:mm_cut/core/models.dart';
 import 'package:mm_cut/core/project_file.dart';
 import 'package:mm_cut/core/project_library.dart';
 import 'package:mm_cut/main.dart';
+import 'package:mm_cut/core/diagnostics.dart';
+import 'package:mm_cut/core/model_manager.dart';
+import 'package:mm_cut/ui/diagnostics_screen.dart';
 import 'package:mm_cut/ui/editor_screen.dart';
 import 'package:mm_cut/ui/theme.dart';
 
@@ -67,6 +70,10 @@ MmCutApp homeApp() {
     cues: const [],
   );
   return MmCutApp(
+    homeModelManager: LocalModelManager(
+      downloader: const UnavailableModelDownloader(),
+      storage: InMemoryModelStorage(),
+    ),
     projectLibrary: InMemoryProjectLibraryStore([
       ProjectEntry(
         id: 'a',
@@ -165,6 +172,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: MmCutTheme.dark(),
         home: EditorScreen(
           initialProject: MmCutProject(
@@ -206,6 +214,60 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../docs/ui-preview/ui-phone-audio.png'),
+    );
+  });
+  testWidgets('ui help phone dark', (tester) async {
+    await pumpHomeAt(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Help · သုံးနည်း'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-help-phone-dark.png'),
+    );
+  });
+  testWidgets('ui diagnostics phone dark', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: MmCutTheme.dark(),
+        home: DiagnosticsScreen(
+          modelManager: LocalModelManager(
+            downloader: const UnavailableModelDownloader(),
+            storage: InMemoryModelStorage(),
+          ),
+          reportRunner: () async => DiagnosticsReport(
+            generatedAt: DateTime.utc(2026, 12, 16),
+            checks: const [
+              DiagnosticCheck(name: 'Platform', ok: true, detail: 'android'),
+              DiagnosticCheck(
+                name: 'FFmpeg',
+                ok: true,
+                detail: 'libffmpeg.so · exit 0 · ffmpeg version 7.1.1',
+              ),
+              DiagnosticCheck(
+                name: 'TTS runner (ONNX)',
+                ok: true,
+                detail: 'libmm_cut_tts.so · exit 2 · usage: mm-cut-tts',
+              ),
+              DiagnosticCheck(
+                name: 'Model freecoco-asr-fp16',
+                ok: false,
+                detail: 'not installed (39 MB download)',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../docs/ui-preview/ui-diagnostics-phone-dark.png'),
     );
   });
   testWidgets('ui landscape no overlap', (tester) async {

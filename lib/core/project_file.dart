@@ -25,6 +25,7 @@ class MmCutProject {
     this.selectedIndex = 0,
     this.backgroundTrack,
     this.audioTracks = const [],
+    this.duckMusic = true,
   });
 
   final List<Clip> clips;
@@ -37,6 +38,9 @@ class MmCutProject {
   final int selectedIndex;
   final BackgroundTrack? backgroundTrack;
   final List<AudioTrack> audioTracks;
+
+  /// Auto-duck music under voice/captions in export.
+  final bool duckMusic;
 
   /// Deep copy (clips/cues are mutable in the editor).
   MmCutProject copy() => MmCutProject(
@@ -62,6 +66,7 @@ class MmCutProject {
     selectedIndex: selectedIndex,
     backgroundTrack: backgroundTrack,
     audioTracks: [for (final t in audioTracks) t.copyWith()],
+    duckMusic: duckMusic,
   );
 
   Map<String, Object?> toJson() => {
@@ -71,6 +76,7 @@ class MmCutProject {
     'exportHeight': exportHeight,
     'fitMode': fitMode.name,
     'burnCaptions': burnCaptions,
+    'duckMusic': duckMusic,
     'captionStyle': captionStyle.name,
     'selectedIndex': selectedIndex,
     'backgroundTrack': backgroundTrack == null
@@ -92,6 +98,7 @@ class MmCutProject {
           'startOffset': t.startOffset,
           'loop': t.loop,
           'sourceDuration': t.sourceDuration,
+          'beatMarkers': t.beatMarkers,
         },
     ],
     'clips': [
@@ -299,6 +306,7 @@ class MmCutProject {
           : 0,
       backgroundTrack: _decodeTrack(map['backgroundTrack']),
       audioTracks: _decodeAudioTracks(map['audioTracks']),
+      duckMusic: map['duckMusic'] != false,
     );
   }
 }
@@ -344,6 +352,11 @@ List<AudioTrack> _decodeAudioTracks(Object? raw) {
         startOffset: numOf(t['startOffset'], 0),
         loop: t['loop'] != false,
         sourceDuration: d is num && d.isFinite && d > 0 ? d.toDouble() : null,
+        beatMarkers: [
+          if (t['beatMarkers'] is List)
+            for (final b in t['beatMarkers'] as List)
+              if (b is num && b.isFinite && b >= 0) b.toDouble(),
+        ],
       ),
     );
   }

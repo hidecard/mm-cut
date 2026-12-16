@@ -699,8 +699,13 @@ class AudioTrack {
     double startOffset = 0,
     this.loop = true,
     this.sourceDuration,
+    List<double> beatMarkers = const [],
   }) : volume = cleanVolume(volume),
-       startOffset = cleanStartOffset(startOffset);
+       startOffset = cleanStartOffset(startOffset),
+       beatMarkers = [
+         for (final b in beatMarkers)
+           if (b.isFinite && b >= 0) b,
+       ]..sort();
 
   final String id;
   final String name;
@@ -711,11 +716,16 @@ class AudioTrack {
   bool loop;
   final double? sourceDuration;
 
+  /// Detected beat times (seconds from file start, music tracks).
+  /// Empty until Detect beats runs; persisted in the project.
+  List<double> beatMarkers;
+
   AudioTrack copyWith({
     double? volume,
     double? startOffset,
     bool? loop,
     AudioTrackKind? kind,
+    List<double>? beatMarkers,
   }) => AudioTrack(
     id: id,
     name: name,
@@ -725,7 +735,16 @@ class AudioTrack {
     startOffset: startOffset ?? this.startOffset,
     loop: loop ?? this.loop,
     sourceDuration: sourceDuration,
+    beatMarkers: beatMarkers ?? List.of(this.beatMarkers),
   );
+}
+
+/// A timeline range where music should duck (a caption cue —
+/// someone is speaking). Seconds on the output timeline.
+class DuckRange {
+  const DuckRange(this.start, this.end);
+  final double start;
+  final double end;
 }
 
 class ExportSettings {
@@ -739,6 +758,8 @@ class ExportSettings {
     this.captionStyle = CaptionStylePreset.classic,
     this.backgroundTrack,
     this.audioTracks = const [],
+    this.duckMusic = true,
+    this.duckRanges = const [],
   });
 
   final int width;
@@ -760,6 +781,14 @@ class ExportSettings {
 
   /// Extra music/voice tracks with start offset + volume (multi-track).
   final List<AudioTrack> audioTracks;
+
+  /// Auto-duck music under voice tracks (FFmpeg sidechaincompress)
+  /// and under [duckRanges] caption cues (volume envelope).
+  final bool duckMusic;
+
+  /// Caption-cue ranges where music ducks, even without a voice
+  /// track (the speech is in the clip audio).
+  final List<DuckRange> duckRanges;
 
   /// All extra tracks to mix: legacy background track first, then
   /// [audioTracks]. Empty-path tracks are dropped at export.

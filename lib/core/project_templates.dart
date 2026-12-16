@@ -104,6 +104,7 @@ class ProjectTemplate {
       captionStyle: captionStyle,
       selectedIndex: base.selectedIndex,
       audioTracks: tracks,
+      duckMusic: base.duckMusic,
     );
   }
 }

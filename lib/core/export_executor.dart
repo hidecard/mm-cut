@@ -116,6 +116,8 @@ ExportSettings settingsFor(
   CaptionStylePreset captionStyle = CaptionStylePreset.classic,
   BackgroundTrack? backgroundTrack,
   List<AudioTrack> audioTracks = const [],
+  bool duckMusic = true,
+  List<DuckRange> duckRanges = const [],
 }) {
   int even(int v) => v < 2 ? 2 : (v.isOdd ? v - 1 : v);
   final h = even(height);
@@ -127,5 +129,7 @@ ExportSettings settingsFor(
     captionStyle: captionStyle,
     backgroundTrack: backgroundTrack,
     audioTracks: audioTracks,
+    duckMusic: duckMusic,
+    duckRanges: duckRanges,
   );
 }

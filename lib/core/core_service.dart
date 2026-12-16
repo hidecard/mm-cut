@@ -736,7 +736,6 @@ class LocalCoreService implements CoreService {
         videoLabel = 'vout';
       }
       if (hasMusic) {
-        final labels = StringBuffer('[$audioLabel]');
         for (var i = 0; i < tracks.length; i++) {
           final track = tracks[i];
           final offset = cleanStartOffset(track.startOffset);
@@ -749,14 +748,85 @@ class LocalCoreService implements CoreService {
             'atrim=0:${fmt(totalDuration - offset)},asetpts=PTS-STARTPTS'
             '${delayMs > 0 ? ',adelay=$delayMs|$delayMs' : ''}[trk$i]',
           );
-          labels.write('[trk$i]');
         }
-        // normalize=0 keeps clip audio at full level; track gain is
-        // the user's volume slider, not amix auto-ducking.
-        chains.add(
-          '${labels}amix=inputs=${tracks.length + 1}:duration=first:'
-          'dropout_transition=0:normalize=0[aout]',
-        );
+        final musicIdx = [
+          for (var i = 0; i < tracks.length; i++)
+            if (tracks[i].kind == AudioTrackKind.music) i,
+        ];
+        final voiceIdx = [
+          for (var i = 0; i < tracks.length; i++)
+            if (tracks[i].kind == AudioTrackKind.voice) i,
+        ];
+        final duckRanges = settings.duckRanges
+            .where((r) => r.end > r.start && r.start < totalDuration)
+            .toList();
+        final duck =
+            settings.duckMusic &&
+            musicIdx.isNotEmpty &&
+            (voiceIdx.isNotEmpty || duckRanges.isNotEmpty);
+        if (!duck) {
+          final labels = StringBuffer('[$audioLabel]');
+          for (var i = 0; i < tracks.length; i++) {
+            labels.write('[trk$i]');
+          }
+          // normalize=0 keeps clip audio at full level; track gain
+          // is the user's volume slider, not amix auto-ducking.
+          chains.add(
+            '${labels}amix=inputs=${tracks.length + 1}:duration=first:'
+            'dropout_transition=0:normalize=0[aout]',
+          );
+        } else {
+          // Auto-duck: music is sidechain-compressed by the voice
+          // tracks (real level detection) and/or pulled down by a
+          // volume envelope under caption cues (speech in clip
+          // audio). Voice itself mixes at full level.
+          String mixOf(List<int> idx, String label) {
+            if (idx.length == 1) return 'trk${idx.single}';
+            final ins = idx.map((i) => '[trk$i]').join();
+            chains.add(
+              '${ins}amix=inputs=${idx.length}:duration=longest:'
+              'dropout_transition=0:normalize=0[$label]',
+            );
+            return label;
+          }
+
+          var musicLabel = mixOf(musicIdx, 'musicall');
+          if (duckRanges.isNotEmpty) {
+            // volume eval=frame with between() per cue; commas in
+            // the expression are escaped for filter_complex.
+            final cond = duckRanges
+                .map(
+                  (r) =>
+                      'between(t\\,${fmt(r.start.clamp(0, totalDuration))}'
+                      '\\,${fmt(r.end.clamp(0, totalDuration))})',
+                )
+                .join('+');
+            chains.add(
+              "[$musicLabel]volume='if($cond\\,0.25\\,1)':eval=frame"
+              '[musicenv]',
+            );
+            musicLabel = 'musicenv';
+          }
+          String? voiceLabel;
+          if (voiceIdx.isNotEmpty) {
+            final voiceAll = mixOf(voiceIdx, 'voiceall');
+            chains.add('[$voiceAll]asplit=2[voicekey][voicemix]');
+            chains.add(
+              '[$musicLabel][voicekey]sidechaincompress='
+              'threshold=0.02:ratio=8:attack=20:release=300:makeup=1'
+              '[musicduck]',
+            );
+            musicLabel = 'musicduck';
+            voiceLabel = 'voicemix';
+          }
+          final inputs = voiceLabel == null ? 2 : 3;
+          chains.add(
+            '[$audioLabel][$musicLabel]'
+            '${voiceLabel == null ? '' : '[$voiceLabel]'}'
+            'amix=inputs=$inputs:duration=first:'
+            'dropout_transition=0:normalize=0[aout]',
+          );
+        }
         audioLabel = 'aout';
       }
       args.addAll([

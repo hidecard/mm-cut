@@ -180,8 +180,10 @@ class MmCutProject {
       );
     }
     final rawClips = map['clips'];
-    if (rawClips is! List || rawClips.isEmpty) {
-      throw const FormatException('Project has no clips.');
+    // Empty clip list is a valid blank project (home screen
+    // "New project"); only a missing/mistyped list is corrupt.
+    if (rawClips is! List) {
+      throw const FormatException('Project has no clips list.');
     }
     double numOf(Object? v, double fallback) =>
         v is num && v.isFinite ? v.toDouble() : fallback;
@@ -292,7 +294,7 @@ class MmCutProject {
       captionStyle: CaptionStylePreset.fromName(
         map['captionStyle']?.toString(),
       ),
-      selectedIndex: map['selectedIndex'] is num
+      selectedIndex: map['selectedIndex'] is num && clips.isNotEmpty
           ? (map['selectedIndex']! as num).toInt().clamp(0, clips.length - 1)
           : 0,
       backgroundTrack: _decodeTrack(map['backgroundTrack']),

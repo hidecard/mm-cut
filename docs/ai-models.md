@@ -57,9 +57,13 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
   the **exact** transcript, myandev Whisper-Base-ASR q5_0 was
   near-exact (one syllable off). Caveat: one short synthesized
   sample — real human speech, dialects, noise and long audio are
-  untested, so captions stay editable and need review. Base q5
-  (55 MB) is the recommended/default Burmese model for phones;
-  small q5 (175 MB) is the quality option.
+  untested, so captions stay editable and need review.
+- **freecoco Burmese ASR is the default since v0.1.38**: Mm Speech
+  M0 spike on real human Burmese (FLEURS + OpenSLR-80, 17 clips
+  ≤12 s) measured CER 1.50% for freecoco fp16 vs 78% for the
+  Whisper base fine-tune. `mm-cut-asr` sidecar VAD-chunks at ≤10 s
+  (longer clips degrade). Whisper stays for English/multilingual.
+  Clean read speech only so far — noisy/dialect speech untested.
 - Background removal edges (hair, fingers, held objects) will not match a
   green screen; preview uses the fast segmenter, export the quality matter.
 - Offline Burmese TTS will sound less natural than cloud neural voices.
@@ -69,6 +73,7 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 
 | Model | Source | Size | SHA-256 | License | Verified |
 |---|---|---|---|---|---|
+| freecoco ASR fp16 `freecoco-asr-fp16.onnx` + vocab | https://github.com/hidecard/mm-speech/releases/download/models-v1/freecoco-asr-fp16.onnx | 39,336,215 B (+60,989 B vocab) | `0c0a365e07eac0939c0a4f996fd6e9dcdbe456e48bdee13b6c213d5f9ae22e40` (vocab `5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e`) | Apache-2.0 (freococo myanmar_asr; thura2 ONNX export; fp16 by Mm Speech) | 2026-12-16: models-v1 assets verified live; M0 CER 1.50% human speech; default Burmese caption engine |
 | Whisper base `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin | 147,951,465 B | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; whisper.cpp built from source in the dev VM transcribed its JFK sample correctly with this exact file (English; Burmese speech not yet smoke-tested) |
 
 | Whisper small `ggml-small.bin` | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | 487,601,967 B | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` | MIT (HF repo card) | 2026-12-15: downloaded, ggml magic checked, hashed; multilingual option; stock Burmese smoke-tested unusable 2026-12-15 (use Burmese fine-tunes for Burmese) |

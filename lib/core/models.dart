@@ -17,6 +17,26 @@ enum AspectPreset {
   final int height;
 }
 
+/// One-tap export presets (CapCut-style): sets aspect + resolution
+/// together. [exportHeight] is the height handed to `settingsFor`,
+/// chosen so the resulting frame is the platform-standard size:
+/// TikTok/Reels 1080x1920, YouTube 1920x1080, Square 1080x1080.
+enum ExportPreset {
+  tiktokReels('TikTok / Reels', AspectPreset.vertical, 1920),
+  youtube('YouTube', AspectPreset.wide, 1080),
+  square('Square', AspectPreset.square, 1080);
+
+  const ExportPreset(this.label, this.aspect, this.exportHeight);
+  final String label;
+  final AspectPreset aspect;
+  final int exportHeight;
+
+  String get resolutionLabel {
+    final width = (exportHeight * aspect.ratio).round();
+    return '${width.isOdd ? width - 1 : width}×$exportHeight';
+  }
+}
+
 /// One clip on the timeline. [sourceDuration] is the full length of the
 /// source media; [trimStart]/[trimEnd] select the used window inside it.
 double _cleanDuration(double value) => value.isFinite && value > 0 ? value : 0;

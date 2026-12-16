@@ -80,6 +80,17 @@ void main() {
       matchesGoldenFile('../docs/ui-preview/ui-phone-panel.png'),
     );
   });
+  testWidgets('ui phone export presets', (tester) async {
+    await pumpAt(tester, const Size(390, 844));
+    await tester.tap(find.text('Export').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('TikTok / Reels'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone-export.png'),
+    );
+  });
   testWidgets('ui landscape no overlap', (tester) async {
     await pumpAt(tester, const Size(844, 390));
     expect(tester.takeException(), isNull);

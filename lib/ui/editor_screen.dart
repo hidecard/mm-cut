@@ -11,7 +11,10 @@ import '../core/auto_caption.dart';
 import '../core/background_remove.dart';
 import '../core/bridge_core_service.dart';
 import '../core/core_service.dart';
+import '../core/draft_store.dart';
 import '../core/export_executor.dart';
+import '../core/export_output.dart';
+import '../core/export_output_factory.dart';
 import '../core/export_executor_factory.dart';
 import '../core/file_picker_media_picker.dart';
 import '../core/image_bytes.dart';
@@ -74,6 +77,8 @@ class EditorScreen extends StatefulWidget {
     this.silenceDetector,
     this.previewPlayerFactory,
     this.musicLoopWriter,
+    this.draftStore,
+    this.exportOutput,
     this.isDark = true,
     this.onToggleTheme,
   });
@@ -137,6 +142,14 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to generating the procedural
   /// loop WAV into the temp cache (null on web).
   final MusicLoopWriter? musicLoopWriter;
+
+  /// Injectable for tests; production passes the platform draft
+  /// store from main(). Null means autosave is off (web/tests).
+  final DraftStore? draftStore;
+
+  /// Injectable for tests; defaults to the platform gallery /
+  /// share / open-folder service.
+  final ExportOutputService? exportOutput;
 
   /// Dark editor theme is the default; toggle switches to light.
   final bool isDark;
@@ -237,6 +250,18 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _exporting = false;
   double? _exportFraction;
   String? _exportStatus;
+  String? _lastExportPath;
+  String? _galleryLocation;
+  late final ExportOutputService _exportOutput =
+      widget.exportOutput ?? createDefaultExportOutput();
+
+  /// Autosave draft state. [_draftReady] gates saving until the
+  /// launch restore attempt finished, so a slow load cannot be
+  /// overwritten by (or overwrite) the user's first edits.
+  Timer? _autosaveTimer;
+  bool _draftReady = false;
+  bool _editedBeforeRestore = false;
+  bool _draftRestored = false;
 
   @override
   void initState() {
@@ -258,6 +283,59 @@ class _EditorScreenState extends State<EditorScreen> {
     });
     _refreshCoreVersion();
     _refreshSrt();
+    _restoreDraft();
+  }
+
+  /// Restore the autosaved draft (if any) on launch. A corrupt or
+  /// unreadable draft is ignored — the editor starts fresh rather
+  /// than crashing. Edits made before the load finished win.
+  Future<void> _restoreDraft() async {
+    final store = widget.draftStore;
+    if (store == null) {
+      _draftReady = true;
+      return;
+    }
+    try {
+      final json = await store.loadDraft();
+      if (!mounted) return;
+      if (json != null && !_editedBeforeRestore) {
+        final project = MmCutProject.decode(json);
+        if (!mounted) return;
+        _applyProject(project);
+        _history.record(_snapshot());
+        setState(() => _draftRestored = true);
+      }
+    } catch (_) {
+      // Corrupt draft: keep the fresh project.
+    } finally {
+      _draftReady = true;
+    }
+  }
+
+  /// Debounced autosave: every recorded change (the same hook
+  /// undo/redo uses) schedules one draft write 800ms later.
+  void _scheduleAutosave() {
+    if (widget.draftStore == null) return;
+    if (!_draftReady) {
+      _editedBeforeRestore = true;
+      return;
+    }
+    _autosaveTimer?.cancel();
+    _autosaveTimer = Timer(const Duration(milliseconds: 800), () async {
+      try {
+        await widget.draftStore!.saveDraft(_snapshot().encode());
+      } catch (_) {
+        // Autosave is best-effort; explicit project save still works.
+      }
+    });
+  }
+
+  Future<void> _clearDraft() async {
+    _autosaveTimer?.cancel();
+    await widget.draftStore?.clearDraft();
+    if (!mounted) return;
+    setState(() => _draftRestored = false);
+    _snack('Draft cleared. New edits will autosave a fresh draft.');
   }
 
   Future<void> _refreshCoreVersion() async {
@@ -373,6 +451,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _voiceText.dispose();
     _timer?.cancel();
+    _autosaveTimer?.cancel();
     _previewGeneration++;
     _previewPlayer?.dispose();
     _previewPlayer = null;
@@ -550,7 +629,10 @@ class _EditorScreenState extends State<EditorScreen> {
     audioTracks: List.of(_audioTracks),
   );
 
-  void _recordHistory() => _history.record(_snapshot());
+  void _recordHistory() {
+    _history.record(_snapshot());
+    _scheduleAutosave();
+  }
 
   void _applyProject(MmCutProject project) {
     setState(() {
@@ -588,6 +670,7 @@ class _EditorScreenState extends State<EditorScreen> {
     });
     _refreshSrt();
     _refreshExportPlan();
+    _scheduleAutosave();
   }
 
   void _undo() {
@@ -988,11 +1071,48 @@ class _EditorScreenState extends State<EditorScreen> {
               const SizedBox(width: 12),
             ],
           ),
-          body: isDesktop
-              ? _desktopLayout()
-              : (size.height < 560 ? _scrollLayout() : _phoneLayout()),
+          body: Column(
+            children: [
+              if (_draftRestored) _draftBanner(),
+              Expanded(
+                child: isDesktop
+                    ? _desktopLayout()
+                    : (size.height < 560 ? _scrollLayout() : _phoneLayout()),
+              ),
+            ],
+          ),
           bottomNavigationBar: isDesktop ? null : _bottomToolBar(),
         ),
+      ),
+    );
+  }
+
+  Widget _draftBanner() {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: scheme.secondaryContainer,
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+      child: Row(
+        children: [
+          Icon(Icons.restore, size: 18, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Draft restored — autosaved project loaded. '
+              'မူကြမ်း ပြန်ဖွင့်ထားသည်။',
+              style: TextStyle(color: scheme.onSecondaryContainer),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(onPressed: _clearDraft, child: const Text('Clear draft')),
+          IconButton(
+            tooltip: 'Dismiss',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => setState(() => _draftRestored = false),
+          ),
+        ],
       ),
     );
   }
@@ -3438,9 +3558,16 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
     }
+    // Timestamped name: repeated exports never overwrite the
+    // previous video (gallery copies stay distinct too).
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final fileName =
+        'mm-cut-${now.year}${two(now.month)}${two(now.day)}'
+        '-${two(now.hour)}${two(now.minute)}${two(now.second)}.mp4';
     final exportPath = appExportDir != null
-        ? '$appExportDir/mm-cut-export.mp4'
-        : 'mm-cut-export.mp4';
+        ? '$appExportDir/$fileName'
+        : fileName;
     final plan = await _gateway.exportPlan(
       _clips,
       _settings,
@@ -3452,6 +3579,8 @@ class _EditorScreenState extends State<EditorScreen> {
       _exporting = true;
       _exportFraction = null;
       _exportStatus = 'Starting FFmpeg…';
+      _lastExportPath = null;
+      _galleryLocation = null;
     });
     try {
       await for (final progress in _exportExecutor.run(
@@ -3464,8 +3593,10 @@ class _EditorScreenState extends State<EditorScreen> {
           _exportStatus = progress.message;
           if (progress.isTerminal) _exporting = false;
         });
-        if (progress.state == ExportState.completed) {
-          _snack('Export complete: ${progress.outputPath}');
+        if (progress.state == ExportState.completed &&
+            progress.outputPath != null) {
+          setState(() => _lastExportPath = progress.outputPath);
+          await _saveExportToGallery(progress.outputPath!, auto: true);
         }
       }
     } catch (error) {
@@ -3475,6 +3606,51 @@ class _EditorScreenState extends State<EditorScreen> {
         _exportStatus = 'Export failed: $error';
       });
     }
+  }
+
+  /// Save the finished export into the phone gallery (Android
+  /// MediaStore Movies/Mm Cut). Automatic after export; the
+  /// panel button retries manually. Desktop/web: no gallery, the
+  /// file path is shown instead — never claimed as saved.
+  Future<void> _saveExportToGallery(String path, {bool auto = false}) async {
+    if (!_exportOutput.canSaveToGallery) {
+      if (!auto) _snack('Gallery save is Android-only. File: $path');
+      return;
+    }
+    try {
+      final location = await _exportOutput.saveToGallery(path);
+      if (!mounted) return;
+      if (location != null) {
+        setState(() => _galleryLocation = location);
+        _snack('Saved to gallery: $location');
+      } else if (!auto) {
+        _snack('Gallery save is not available. File: $path');
+      }
+    } catch (error) {
+      if (mounted) {
+        _snack('Gallery save failed: $error\nFile kept at: $path', error: true);
+      }
+    }
+  }
+
+  Future<void> _shareExport() async {
+    final path = _lastExportPath;
+    if (path == null) return;
+    try {
+      final ok = await _exportOutput.shareFile(path);
+      if (!ok && mounted) {
+        _snack('Share sheet is not available here. File: $path');
+      }
+    } catch (error) {
+      if (mounted) _snack('Share failed: $error', error: true);
+    }
+  }
+
+  Future<void> _openExportFolder() async {
+    final path = _lastExportPath;
+    if (path == null) return;
+    final ok = await _exportOutput.openContainingFolder(path);
+    if (!ok && mounted) _snack('Exported file: $path');
   }
 
   Widget _exportPanel() {
@@ -3487,7 +3663,33 @@ class _EditorScreenState extends State<EditorScreen> {
         Text(
           'Aspect: ${_aspect.label} · Resolution: ${settings.width}×${settings.height} · ${settings.fps} fps',
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        const Text('Presets — one tap'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in ExportPreset.values)
+              ChoiceChip(
+                label: Text('${preset.label} ${preset.aspect.label}'),
+                selected:
+                    _aspect == preset.aspect &&
+                    _exportHeight == preset.exportHeight,
+                onSelected: (_) {
+                  setState(() {
+                    _aspect = preset.aspect;
+                    _exportHeight = preset.exportHeight;
+                  });
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Resolution'),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 8,
           children: [
@@ -3593,6 +3795,37 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ],
         ),
+        if (_lastExportPath != null) ...[
+          const SizedBox(height: 12),
+          SelectableText(
+            _galleryLocation != null
+                ? 'Saved to gallery: $_galleryLocation'
+                : 'Exported: $_lastExportPath',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _shareExport,
+                icon: const Icon(Icons.share),
+                label: const Text('Share'),
+              ),
+              if (_exportOutput.canSaveToGallery && _galleryLocation == null)
+                OutlinedButton.icon(
+                  onPressed: () => _saveExportToGallery(_lastExportPath!),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Save to gallery'),
+                ),
+              OutlinedButton.icon(
+                onPressed: _openExportFolder,
+                icon: const Icon(Icons.folder_open_outlined),
+                label: const Text('Open folder'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

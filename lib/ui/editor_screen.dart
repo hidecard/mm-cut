@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/ai_jobs.dart';
+import '../core/beat_detection.dart';
+import '../core/beat_detection_factory.dart';
 import '../core/app_paths.dart';
 import '../core/ai_voice.dart';
 import '../core/auto_caption.dart';
@@ -30,6 +32,8 @@ import '../core/project_templates.dart';
 import '../core/project_store.dart';
 import '../core/project_store_factory.dart';
 import '../core/silence_cut.dart';
+import '../core/voice_recorder.dart';
+import '../core/voice_recorder_factory.dart';
 import '../core/temp_text_file.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
@@ -80,6 +84,8 @@ class EditorScreen extends StatefulWidget {
     this.musicLoopWriter,
     this.draftStore,
     this.exportOutput,
+    this.voiceRecorder,
+    this.beatAnalyzer,
     this.initialProject,
     this.projectName,
     this.onAutosaveProject,
@@ -154,6 +160,13 @@ class EditorScreen extends StatefulWidget {
   /// Injectable for tests; defaults to the platform gallery /
   /// share / open-folder service.
   final ExportOutputService? exportOutput;
+
+  /// Injectable for tests; defaults to the Android microphone
+  /// recorder (honest unavailable on desktop/web).
+  final VoiceRecorder? voiceRecorder;
+
+  /// Injectable for tests; defaults to WAV/FFmpeg beat analysis.
+  final BeatAnalyzer? beatAnalyzer;
 
   /// Project opened from the home screen (null = demo timeline /
   /// legacy draft restore).
@@ -243,6 +256,17 @@ class _EditorScreenState extends State<EditorScreen> {
   ({String clipId, SilenceCutResult result})? _silenceSuggestion;
   final List<AudioTrack> _audioTracks = [];
   int _trackCounter = 0;
+  bool _duckMusic = true;
+  late final VoiceRecorder _voiceRecorder =
+      widget.voiceRecorder ?? createDefaultVoiceRecorder();
+  late final BeatAnalyzer _beatAnalyzer =
+      widget.beatAnalyzer ?? createDefaultBeatAnalyzer();
+  bool _recordingVoice = false;
+  double _recordElapsed = 0;
+  double _recordStartPlayhead = 0;
+  Timer? _recordTimer;
+  String? _voiceoverStatus;
+  final Set<String> _detectingBeats = {};
   final ProjectHistory _history = ProjectHistory();
   int _demoCounter = 3;
   int _cueCounter = 2;
@@ -388,6 +412,11 @@ class _EditorScreenState extends State<EditorScreen> {
     burnCaptions: _burnCaptions,
     captionStyle: _captionStyle,
     audioTracks: List.of(_audioTracks),
+    duckMusic: _duckMusic,
+    duckRanges: [
+      for (final cue in _cues)
+        if (cue.end > cue.start) DuckRange(cue.start, cue.end),
+    ],
   );
 
   Future<void> _refreshExportPlan() async {
@@ -478,6 +507,8 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _voiceText.dispose();
     _timer?.cancel();
+    _recordTimer?.cancel();
+    _voiceRecorder.cancel();
     _autosaveTimer?.cancel();
     _previewGeneration++;
     _previewPlayer?.dispose();
@@ -654,6 +685,7 @@ class _EditorScreenState extends State<EditorScreen> {
     captionStyle: _captionStyle,
     selectedIndex: _selected,
     audioTracks: List.of(_audioTracks),
+    duckMusic: _duckMusic,
   );
 
   void _recordHistory() {
@@ -674,6 +706,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _fitMode = project.fitMode;
     _burnCaptions = project.burnCaptions;
     _captionStyle = project.captionStyle;
+    _duckMusic = project.duckMusic;
     _audioTracks
       ..clear()
       ..addAll(project.audioTracks);
@@ -972,6 +1005,113 @@ class _EditorScreenState extends State<EditorScreen> {
     } finally {
       if (mounted) setState(() => _importing = false);
     }
+  }
+
+  // ---------- Voiceover recording + beat markers ----------
+  Future<void> _toggleVoiceover() async {
+    if (_recordingVoice) {
+      _recordTimer?.cancel();
+      setState(() {
+        _recordingVoice = false;
+        _voiceoverStatus = 'Saving voiceover…';
+      });
+      try {
+        final rec = await _voiceRecorder.stop();
+        if (!mounted) return;
+        if (rec == null) {
+          setState(
+            () => _voiceoverStatus = 'Recording too short — nothing added.',
+          );
+          return;
+        }
+        final track = AudioTrack(
+          id: 'track-${++_trackCounter}',
+          name: 'Voiceover ${_fmt(rec.durationSeconds)}s',
+          sourcePath: rec.path,
+          kind: AudioTrackKind.voice,
+          volume: 1,
+          startOffset: _recordStartPlayhead,
+          loop: false,
+          sourceDuration: rec.durationSeconds,
+        );
+        setState(() {
+          _audioTracks.add(track);
+          _voiceoverStatus =
+              'Voiceover added at ${_fmt(track.startOffset)}s '
+              '(${_fmt(rec.durationSeconds)}s). Music auto-ducks '
+              'under it in export.';
+        });
+        _recordHistory();
+        _refreshExportPlan();
+      } catch (error) {
+        if (mounted) {
+          setState(() => _voiceoverStatus = 'Voiceover failed: $error');
+        }
+      }
+      return;
+    }
+    try {
+      await _voiceRecorder.start();
+      if (!mounted) return;
+      setState(() {
+        _recordingVoice = true;
+        _recordElapsed = 0;
+        _recordStartPlayhead = _playhead;
+        _voiceoverStatus = 'Recording… tap Stop when done. · အသံဖမ်းနေသည်';
+      });
+      _recordTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (mounted) setState(() => _recordElapsed += 0.1);
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _voiceoverStatus = 'Cannot record: $error');
+        _snack('Cannot record: $error', error: true);
+      }
+    }
+  }
+
+  Future<void> _detectBeats(AudioTrack track) async {
+    if (_detectingBeats.contains(track.id)) return;
+    setState(() => _detectingBeats.add(track.id));
+    try {
+      final beats = await _beatAnalyzer.beatsFor(track.sourcePath);
+      if (!mounted) return;
+      setState(() {
+        track.beatMarkers = beats;
+        _detectingBeats.remove(track.id);
+      });
+      _recordHistory();
+      _snack(
+        beats.isEmpty
+            ? 'No strong beats found in ${track.name} — quiet or '
+                  'legato music may have none to detect.'
+            : '${beats.length} beat markers found in ${track.name}. '
+                  'Use Snap split to beat.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _detectingBeats.remove(track.id));
+      _snack('Beat detection failed: $error', error: true);
+    }
+  }
+
+  /// Move the playhead to the nearest beat of [track] and split.
+  Future<void> _snapSplitToBeat(AudioTrack track) async {
+    final beats = timelineBeats(
+      markers: track.beatMarkers,
+      offset: track.startOffset,
+      loop: track.loop,
+      loopDuration: track.sourceDuration,
+      totalDuration: _total,
+    );
+    final target = nearestBeat(beats, _playhead);
+    if (target == null) {
+      _snack('No beat markers on the timeline for ${track.name}.');
+      return;
+    }
+    setState(() => _playhead = target);
+    _syncPreviewPlayer();
+    await _split();
   }
 
   void _deleteSelected() {
@@ -1872,6 +2012,64 @@ class _EditorScreenState extends State<EditorScreen> {
                 },
               ),
             ),
+          if (_audioTracks.any((t) => t.beatMarkers.isNotEmpty) && _total > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.graphic_eq,
+                    size: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Beats',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        final beats = <double>[
+                          for (final t in _audioTracks)
+                            ...timelineBeats(
+                              markers: t.beatMarkers,
+                              offset: t.startOffset,
+                              loop: t.loop,
+                              loopDuration: t.sourceDuration,
+                              totalDuration: _total,
+                            ),
+                        ];
+                        return SizedBox(
+                          height: 12,
+                          child: Stack(
+                            children: [
+                              for (final b in beats)
+                                Positioned(
+                                  left: (b / _total * c.maxWidth).clamp(
+                                    0,
+                                    c.maxWidth - 2,
+                                  ),
+                                  top: 1,
+                                  child: Container(
+                                    width: 2,
+                                    height: 10,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_selectedClip != null && !_selectedClip!.isDemo)
             FutureBuilder(
               future: _thumbs.waveformFor(_selectedClip!),
@@ -2658,6 +2856,52 @@ class _EditorScreenState extends State<EditorScreen> {
           'Audio tracks (music / voice)',
           style: Theme.of(context).textTheme.titleSmall,
         ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              key: const Key('voiceover-record'),
+              onPressed: _voiceRecorder.isAvailable || _recordingVoice
+                  ? _toggleVoiceover
+                  : null,
+              icon: Icon(
+                _recordingVoice ? Icons.stop_circle_outlined : Icons.mic,
+              ),
+              label: Text(
+                _recordingVoice
+                    ? 'Stop · ${_fmt(_recordElapsed)}s'
+                    : 'Record voiceover',
+              ),
+            ),
+            Text(
+              _recordingVoice
+                  ? 'Recording at ${_fmt(_recordStartPlayhead)}s…'
+                  : 'Adds a voice track at the playhead '
+                        '(${_fmt(_playhead)}s).',
+            ),
+          ],
+        ),
+        Text(
+          _voiceoverStatus ?? _voiceRecorder.statusLabel,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Auto-duck music under voice'),
+          subtitle: const Text(
+            'Export lowers music while voice tracks play '
+            '(sidechain) and under caption cues.',
+          ),
+          value: _duckMusic,
+          onChanged: (v) {
+            setState(() => _duckMusic = v);
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
         if (_audioTracks.isEmpty)
           const Text('None — import music or voice to mix over clip audio.'),
         for (var i = 0; i < _audioTracks.length; i++) ...[
@@ -2722,6 +2966,71 @@ class _EditorScreenState extends State<EditorScreen> {
               _refreshExportPlan();
             },
           ),
+          if (_audioTracks[i].kind == AudioTrackKind.voice)
+            FutureBuilder(
+              future: _thumbs.waveformFor(
+                Clip(
+                  id: _audioTracks[i].id,
+                  name: _audioTracks[i].name,
+                  sourcePath: _audioTracks[i].sourcePath,
+                  sourceDuration: _audioTracks[i].sourceDuration ?? 1,
+                ),
+              ),
+              builder: (context, snapshot) {
+                final bytes = snapshot.data;
+                if (bytes == null) {
+                  return Text(
+                    _thumbs.isAvailable
+                        ? 'Waveform unavailable for this voice track.'
+                        : 'Waveform needs FFmpeg (bundled on Android).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
+                }
+                return Image.memory(
+                  bytes,
+                  height: 36,
+                  width: double.infinity,
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                );
+              },
+            ),
+          if (_audioTracks[i].kind == AudioTrackKind.music) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  key: Key('detect-beats-${_audioTracks[i].id}'),
+                  onPressed: _detectingBeats.contains(_audioTracks[i].id)
+                      ? null
+                      : () => _detectBeats(_audioTracks[i]),
+                  icon: const Icon(Icons.graphic_eq, size: 18),
+                  label: Text(
+                    _detectingBeats.contains(_audioTracks[i].id)
+                        ? 'Detecting…'
+                        : 'Detect beats',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: Key('snap-beat-${_audioTracks[i].id}'),
+                  onPressed: _audioTracks[i].beatMarkers.isEmpty
+                      ? null
+                      : () => _snapSplitToBeat(_audioTracks[i]),
+                  icon: const Icon(Icons.content_cut, size: 18),
+                  label: const Text('Snap split to beat'),
+                ),
+              ],
+            ),
+            Text(
+              _audioTracks[i].beatMarkers.isEmpty
+                  ? 'No beat markers yet. ${_beatAnalyzer.statusLabel}'
+                  : '${_audioTracks[i].beatMarkers.length} beat markers'
+                        ' · first at '
+                        '${_fmt(_audioTracks[i].beatMarkers.first)}s',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ],
         const SizedBox(height: 12),
         Text(

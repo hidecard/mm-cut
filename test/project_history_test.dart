@@ -221,8 +221,14 @@ void main() {
         () => MmCutProject.decode('{"app":"mm-cut","version":99,"clips":[]}'),
         throwsFormatException,
       );
+      // Empty clip list = valid blank project (home New project);
+      // a missing clips list is still corrupt.
       expect(
-        () => MmCutProject.decode('{"app":"mm-cut","version":1,"clips":[]}'),
+        MmCutProject.decode('{"app":"mm-cut","version":1,"clips":[]}').clips,
+        isEmpty,
+      );
+      expect(
+        () => MmCutProject.decode('{"app":"mm-cut","version":1}'),
         throwsFormatException,
       );
     });

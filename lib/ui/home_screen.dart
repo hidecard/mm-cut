@@ -15,10 +15,14 @@ import '../core/music_cache.dart';
 import '../core/music_library.dart';
 import '../core/project_file.dart';
 import '../core/project_library.dart';
+import '../core/model_manager.dart';
+import '../core/onboarding.dart';
 import '../core/project_templates.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
+import 'diagnostics_screen.dart';
 import 'editor_screen.dart';
+import 'help_sheet.dart';
 
 const _templateIcons = <String, IconData>{
   'tiktok-captions': Icons.music_video_outlined,
@@ -38,6 +42,8 @@ class HomeScreen extends StatefulWidget {
     this.onToggleTheme,
     this.thumbnailProvider,
     this.musicLoopWriter,
+    this.onboardingStore,
+    this.modelManager,
   });
 
   final ProjectLibraryStore library;
@@ -50,6 +56,12 @@ class HomeScreen extends StatefulWidget {
 
   /// Injectable for tests; defaults to generating the loop WAV.
   final MusicLoopWriter? musicLoopWriter;
+
+  /// First-launch help flag; null disables auto-show (tests).
+  final OnboardingStore? onboardingStore;
+
+  /// Injectable for tests; AI pack card creates its own otherwise.
+  final LocalModelManager? modelManager;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -67,6 +79,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _reload();
+    final store = widget.onboardingStore;
+    if (store != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || await store.hasSeenHelp()) return;
+        if (!mounted) return;
+        await showHelpSheet(context);
+        await store.markHelpSeen();
+      });
+    }
   }
 
   Future<void> _reload() async {
@@ -307,6 +328,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Help · သုံးနည်း',
+            onPressed: () => showHelpSheet(context),
+            icon: const Icon(Icons.help_outline),
+          ),
+          IconButton(
+            tooltip: 'Diagnostics · စစ်ဆေးရန်',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    DiagnosticsScreen(modelManager: widget.modelManager),
+              ),
+            ),
+            icon: const Icon(Icons.health_and_safety_outlined),
+          ),
+          IconButton(
             tooltip: widget.isDark
                 ? 'Switch to light theme'
                 : 'Switch to dark theme',
@@ -360,6 +396,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             textAlign: TextAlign.center,
                           ),
                         ],
+                        const SizedBox(height: 16),
+                        AiPackCard(modelManager: widget.modelManager),
                         const SizedBox(height: 24),
                         Text(
                           'Templates · ပုံစံများ (one tap)',

@@ -147,7 +147,7 @@ void main() {
   });
   testWidgets('ui phone panel open (auto captions)', (tester) async {
     await pumpAt(tester, const Size(390, 844));
-    await tester.tap(find.text('Auto Cap'));
+    await tester.tap(find.text('AI'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await expectLater(
@@ -268,6 +268,57 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../docs/ui-preview/ui-diagnostics-phone-dark.png'),
+    );
+  });
+
+  testWidgets('ui home desktop dark', (tester) async {
+    await pumpHomeAt(tester, const Size(1280, 800));
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-desktop-dark.png'),
+    );
+  });
+  testWidgets('ui home desktop light', (tester) async {
+    await pumpHomeAt(tester, const Size(1280, 800));
+    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-desktop-light.png'),
+    );
+  });
+  testWidgets('ui phone panel light', (tester) async {
+    await pumpAt(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AI'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone-panel-light.png'),
+    );
+  });
+  testWidgets('ui tablet editor dark', (tester) async {
+    await pumpAt(tester, const Size(800, 1280));
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-tablet-dark.png'),
+    );
+  });
+  testWidgets('ui help phone light', (tester) async {
+    await pumpHomeAt(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Help · သုံးနည်း'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-help-phone-light.png'),
     );
   });
   testWidgets('ui landscape no overlap', (tester) async {

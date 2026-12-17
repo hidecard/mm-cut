@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'export_executor.dart';
 import 'model_manager.dart';
 import 'models.dart';
@@ -284,4 +286,99 @@ String? aiVoiceBlocker({
   }
   if (!runner.isAvailable) return runner.statusLabel;
   return null;
+}
+
+/// Speed + pitch settings for generated AI voice.
+///
+/// Applied after synthesis with FFmpeg core filters only (present in
+/// every bundled FFmpeg, incl. the plain-LGPL Android build — no
+/// librubberband dependency):
+/// - pitch: `asetrate` + `aresample` shifts pitch, then `atempo`
+///   restores the original duration;
+/// - speed: `atempo` time-stretches without changing pitch.
+/// Nara Mini v1 WAV output is 24 kHz (verified on synthesized
+/// samples), which the asetrate step relies on.
+class VoiceFx {
+  const VoiceFx({this.speed = 1.0, this.pitchSemitones = 0.0});
+
+  /// Playback speed multiplier, 0.5–2.0.
+  final double speed;
+
+  /// Pitch shift in semitones, -6..+6 (duration preserved).
+  final double pitchSemitones;
+
+  static const sampleRate = 24000;
+
+  bool get isDefault => speed == 1.0 && pitchSemitones == 0.0;
+
+  String get label =>
+      '${speed.toStringAsFixed(2)}x · '
+      '${pitchSemitones >= 0 ? '+' : ''}'
+      '${pitchSemitones.toStringAsFixed(0)} st';
+}
+
+String _atempoChain(double tempo) {
+  // atempo accepts 0.5–100 in modern FFmpeg; chain anyway so older
+  // builds (0.5–2.0) also work for the pitch-compensation step.
+  final parts = <String>[];
+  var remaining = tempo;
+  while (remaining < 0.5) {
+    parts.add('atempo=0.500');
+    remaining /= 0.5;
+  }
+  while (remaining > 2.0) {
+    parts.add('atempo=2.000');
+    remaining /= 2.0;
+  }
+  parts.add('atempo=${remaining.toStringAsFixed(3)}');
+  return parts.join(',');
+}
+
+/// FFmpeg audio filter chain for [fx], or null when [fx] is default
+/// (no processing needed). Throws on out-of-range values.
+String? voiceFxFilter(VoiceFx fx) {
+  if (fx.speed < 0.5 || fx.speed > 2.0 || !fx.speed.isFinite) {
+    throw ArgumentError('Voice speed must be 0.5–2.0x.');
+  }
+  if (fx.pitchSemitones < -6 ||
+      fx.pitchSemitones > 6 ||
+      !fx.pitchSemitones.isFinite) {
+    throw ArgumentError('Voice pitch must be -6..+6 semitones.');
+  }
+  if (fx.isDefault) return null;
+  final parts = <String>[];
+  if (fx.pitchSemitones != 0) {
+    // 2^(st/12) frequency factor.
+    final factor = math.pow(2, fx.pitchSemitones / 12).toDouble();
+    final rate = (VoiceFx.sampleRate * factor).round();
+    parts.add('asetrate=$rate');
+    parts.add('aresample=${VoiceFx.sampleRate}');
+    parts.add(_atempoChain(1 / factor));
+  }
+  if (fx.speed != 1.0) parts.add(_atempoChain(fx.speed));
+  return parts.join(',');
+}
+
+/// FFmpeg plan (starting with literal `ffmpeg`, as the export
+/// executor expects) applying [fx] to [inputWavPath].
+List<String> voiceFxArgs({
+  required String inputWavPath,
+  required String outputWavPath,
+  required VoiceFx fx,
+}) {
+  final filter = voiceFxFilter(fx);
+  if (filter == null) {
+    throw ArgumentError('Default voice FX needs no processing.');
+  }
+  return [
+    'ffmpeg',
+    '-y',
+    '-i',
+    inputWavPath,
+    '-af',
+    filter,
+    '-c:a',
+    'pcm_s16le',
+    outputWavPath,
+  ];
 }

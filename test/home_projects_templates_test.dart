@@ -205,17 +205,27 @@ void main() {
     testWidgets('rename and delete from project menu', (tester) async {
       final store = InMemoryProjectLibraryStore([entry('a', 'Old Name', 1)]);
       await pumpHome(tester, store);
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      // Outer vertical page list; templates rail is a second (horizontal)
+      // ListView, so an unqualified finder is ambiguous.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Project actions'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'New Name');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'New Name',
+      );
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect((await store.listProjects()).single.name, 'New Name');
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      // Outer vertical page list; templates rail is a second (horizontal)
+      // ListView, so an unqualified finder is ambiguous.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.text('New Name'), findsOneWidget);
       await tester.tap(find.byTooltip('Project actions'));

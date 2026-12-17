@@ -4,6 +4,18 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] — 2026-12-17
+
+### Fixed
+- CI test failure that blocked the v0.2.0 release assets (no APK was
+  attached to v0.2.0): the home rename/delete widget test dragged an
+  unqualified `find.byType(ListView)`, which became ambiguous when
+  home gained the horizontal templates rail next to the vertical
+  page list. The test now drags the outer list explicitly and scopes
+  the rename field to its dialog (the new project search field made
+  the old `.last` TextField finder fragile). No app behaviour change;
+  v0.2.1 carries the full v0.2.0 UI/UX redesign.
+
 ## [0.2.0] — 2026-12-17
 
 ### Changed

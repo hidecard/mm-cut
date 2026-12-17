@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.2.2 — systematic UI/UX redesign (design system,
+> **Status: v0.2.3 — systematic UI/UX redesign (design system,
 > grouped Edit/Text/Audio/AI/Export tools, home search/sort,
 > timeline zoom) on top of editor + Rust core +
 > native bridge + real media import + FFmpeg export.** The timeline editor,

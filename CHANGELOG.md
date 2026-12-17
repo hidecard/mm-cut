@@ -4,6 +4,17 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] — 2026-12-17
+
+### Added
+- Android **App Bundle** (`mm-cut-android-<tag>.aab`) in releases
+  for Play Store upload; same signing as the APK (debug-signed
+  until the owner keystore secret is set — not store-ready yet).
+- Linux **AppImage** (`mm-cut-linux-<tag>-x86_64.AppImage`) with the
+  full bundle + sidecars; appimagetool 1.9.1 pinned and SHA-256
+  verified in CI. Host still needs GTK 3 runtime libraries (same
+  deps as the .deb). No app behaviour change.
+
 ## [0.2.2] — 2026-12-17
 
 ### Changed

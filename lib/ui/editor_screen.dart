@@ -509,6 +509,8 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _synthesizing = false;
   String? _voiceStatus;
   int _voiceCounter = 0;
+  double _voiceSpeed = 1.0;
+  double _voicePitch = 0.0;
 
   double get _total => widget.core.totalDuration(_clips);
   Clip? get _selectedClip =>
@@ -3929,6 +3931,56 @@ class _EditorScreenState extends State<EditorScreen> {
           ],
         ),
         const SizedBox(height: 8),
+        Row(
+          children: [
+            const SizedBox(width: 64, child: Text('Speed')),
+            Expanded(
+              child: Slider(
+                key: const Key('voice-speed-slider'),
+                value: _voiceSpeed,
+                min: 0.5,
+                max: 2.0,
+                divisions: 30,
+                label: '${_voiceSpeed.toStringAsFixed(2)}x',
+                onChanged: _synthesizing
+                    ? null
+                    : (v) => setState(() => _voiceSpeed = v),
+              ),
+            ),
+            SizedBox(
+              width: 52,
+              child: Text('${_voiceSpeed.toStringAsFixed(2)}x'),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            const SizedBox(width: 64, child: Text('Pitch')),
+            Expanded(
+              child: Slider(
+                key: const Key('voice-pitch-slider'),
+                value: _voicePitch,
+                min: -6,
+                max: 6,
+                divisions: 12,
+                label:
+                    '${_voicePitch >= 0 ? '+' : ''}'
+                    '${_voicePitch.toStringAsFixed(0)} st',
+                onChanged: _synthesizing
+                    ? null
+                    : (v) => setState(() => _voicePitch = v),
+              ),
+            ),
+            SizedBox(
+              width: 52,
+              child: Text(
+                '${_voicePitch >= 0 ? '+' : ''}'
+                '${_voicePitch.toStringAsFixed(0)} st',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         FilledButton.icon(
           // Enabled only when text is present, the selected Nara voice
           // package is installed AND a real TTS runner is available;
@@ -3982,13 +4034,43 @@ class _EditorScreenState extends State<EditorScreen> {
           if (mounted) setState(() => _voiceStatus = stage);
         },
       );
-      // Real duration only: probe the synthesized WAV, never guess.
+      // Speed/pitch post-processing via FFmpeg core filters. Honest
+      // fallback: if FFmpeg is unavailable or fails, the original
+      // synthesized WAV is added and the status says so — the FX is
+      // never silently claimed.
+      var clipPath = wavPath;
+      var fxNote = '';
+      final fx = VoiceFx(speed: _voiceSpeed, pitchSemitones: _voicePitch);
+      if (!fx.isDefault) {
+        if (!_exportExecutor.isAvailable) {
+          fxNote =
+              ' Speed/pitch not applied: FFmpeg unavailable in this '
+              'build, added at normal speed/pitch.';
+        } else {
+          final fxPath = wavPath.replaceAll('.wav', '-fx.wav');
+          var ok = false;
+          await for (final progress in _exportExecutor.run(
+            voiceFxArgs(inputWavPath: wavPath, outputWavPath: fxPath, fx: fx),
+          )) {
+            if (progress.state == ExportState.completed) ok = true;
+          }
+          if (ok) {
+            clipPath = fxPath;
+            fxNote = ' (${fx.label})';
+          } else {
+            fxNote =
+                ' Speed/pitch failed in FFmpeg, added at normal '
+                'speed/pitch.';
+          }
+        }
+      }
+      // Real duration only: probe the final WAV, never guess.
       final probed = await _mediaProbe.probeDurationSeconds(
-        MediaSource(path: wavPath),
+        MediaSource(path: clipPath),
       );
       final clip = voiceClipFromWav(
         id: 'voice-$_voiceCounter',
-        wavPath: wavPath,
+        wavPath: clipPath,
         durationSeconds: probed,
         voiceLabel: _voice.label,
       );
@@ -3997,7 +4079,7 @@ class _EditorScreenState extends State<EditorScreen> {
         _clips.add(clip);
         _voiceStatus =
             'Voice clip added (${clip.duration.toStringAsFixed(1)}s, '
-            '${_voice.label}).';
+            '${_voice.label})$fxNote.';
       });
       _recordHistory();
       _refreshExportPlan();

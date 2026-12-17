@@ -1,6 +1,6 @@
 [package]
 name = "mm_cut_core"
-version = "0.2.8"
+version = "0.2.9"
 edition = "2021"
 description = "Mm Cut editor core: timeline, captions, export plan, on-device AI job descriptors. Pure std, no network, no API."
 license = "MIT"

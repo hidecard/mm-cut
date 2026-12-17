@@ -136,6 +136,11 @@ possible); AI panels never fake a result.
       in preview synced to the playhead (offset/loop/volume,
       max 8 tracks), music ducked to 25% under voice/caption cues
       as an approximation of export sidechain/envelope ducking
+- [x] Blended transition preview (v0.3.1): fade/dissolve opacity
+      ramp + slide translate in preview over the same clamped
+      overlap window as export xfade; outgoing clip from
+      thumbnail/photo bytes (dissolve per-pixel exactness and
+      moving outgoing video remain export-only)
 - [x] Karaoke captions (v0.1.23): whisper -ojf word timing,
       ASS \\k burn-in
 - [x] Music library (v0.1.25): 8 procedural synth loops
@@ -156,7 +161,7 @@ possible); AI panels never fake a result.
 | Captions edit + SRT + burn-in | ✅ |
 | Auto caption / AI bg remove / AI voice | ✅ wired, model/sidecar dependent |
 | Photo clips, background music, rotate/flip, reverse | ✅ export + preview |
-| Transitions, stickers, text templates, freeze frame | ✅ export + preview sticker |
+| Transitions, stickers, text templates, freeze frame | ✅ export + preview blend/sticker (v0.3.1) |
 | Keyframes | ✅ free scale/position/opacity (v0.1.24) + zoom preset |
 | Silence auto-cut, noise reduction, caption styles | ✅ (v0.1.20) |
 | Undo/redo, project save/load | ✅ |

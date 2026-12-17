@@ -4,6 +4,21 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] — 2026-12-17
+
+### Fixed
+- Release packaging so the v0.2.3 additions actually attach.
+  **v0.2.3 attached no APK, no AAB, no AppImage and no Linux
+  .deb/tarball** (14 assets only): the AppImage desktop entry used
+  the unregistered category `Editor`, failing the Linux job, and
+  the Android artifact preserved `flutter-apk/` + `bundle/release/`
+  subfolders that the release rename missed. Categories are now
+  `AudioVideo;Video;`, the APK/AAB are staged flat before upload,
+  the release job also pulls them out of any subfolder, warns
+  loudly if APK/AAB/AppImage are missing, and SHA256SUMS covers
+  the renamed `mm-cut-android-<tag>.apk`/`.aab`. No app behaviour
+  change.
+
 ## [0.2.3] — 2026-12-17
 
 ### Added

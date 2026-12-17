@@ -149,12 +149,20 @@ jobs:
           MM_CUT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MM_CUT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MM_CUT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # Stage flat: uploading the two output paths directly keeps
+      # their flutter-apk/ and bundle/release/ subfolders inside the
+      # artifact, and the release job's top-level rename missed them
+      # in v0.2.3 (no APK/AAB attached).
+      - name: Stage APK + AAB flat
+        run: |
+          mkdir -p dist-android
+          cp build/app/outputs/flutter-apk/app-release.apk dist-android/
+          cp build/app/outputs/bundle/release/app-release.aab dist-android/
+          ls -la dist-android
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-android-apk
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+          path: dist-android/*
           if-no-files-found: error
           retention-days: 30
 
@@ -385,7 +393,7 @@ jobs:
           Icon=mm-cut
           Terminal=false
           Type=Application
-          Categories=AudioVideo;Video;Editor;
+          Categories=AudioVideo;Video;
           EOF
           cp macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png \
             "$PKG/usr/share/icons/hicolor/512x512/apps/mm-cut.png"
@@ -442,7 +450,7 @@ jobs:
           Icon=mm-cut
           Terminal=false
           Type=Application
-          Categories=AudioVideo;Video;Editor;
+          Categories=AudioVideo;Video;
           EOF
           cp macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png \
             "$APPDIR/mm-cut.png"
@@ -815,6 +823,12 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          # Belt and braces: pull APK/AAB out of any subfolder an
+          # artifact preserved (flutter-apk/, bundle/release/) so the
+          # top-level rename + checksum + upload below cannot miss
+          # them again (v0.2.3 attached neither).
+          find . -mindepth 2 -name 'app-release.apk' -exec mv {} . \;
+          find . -mindepth 2 -name 'app-release.aab' -exec mv {} . \;
           ls -la
           [ -f mm-cut-web.zip ] && mv mm-cut-web.zip "mm-cut-web-${TAG}.zip"
           [ -f app-release.apk ] && mv app-release.apk "mm-cut-android-${TAG}.apk"
@@ -829,6 +843,9 @@ jobs:
           for os in windows linux macos; do
             [ -f "mm-cut-sidecars-${os}.zip" ] && mv "mm-cut-sidecars-${os}.zip" "mm-cut-sidecars-${os}-${TAG}.zip"
             [ -f "mm-cut-onnx-${os}.zip" ] && mv "mm-cut-onnx-${os}.zip" "mm-cut-onnx-${os}-${TAG}.zip"
+          done
+          for f in "mm-cut-android-${TAG}.apk" "mm-cut-android-${TAG}.aab" "mm-cut-linux-${TAG}-x86_64.AppImage"; do
+            [ -f "$f" ] || echo "::warning::release asset missing: $f"
           done
           sha256sum mm-cut-* > SHA256SUMS
           cat SHA256SUMS

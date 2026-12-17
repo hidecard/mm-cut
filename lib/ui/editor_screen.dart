@@ -40,6 +40,7 @@ import '../core/sidecar_factory.dart';
 import 'design_system.dart';
 import 'preview_frame.dart';
 import 'preview_audio.dart';
+import 'preview_transition.dart';
 import 'preview_player.dart';
 import 'preview_player_factory.dart';
 import 'theme.dart';
@@ -1631,6 +1632,98 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   // ---------- Preview ----------
+
+  /// One clip's preview frame (decoded surface when supplied,
+  /// else photo/thumbnail bytes).
+  Widget _frameFor(
+    Clip clip,
+    double localTime, {
+    CaptionCue? cue,
+    Widget? videoView,
+  }) {
+    return FutureBuilder<Uint8List?>(
+      future: _previewBytesFor(clip),
+      builder: (context, snapshot) => PreviewFrame(
+        clip: clip,
+        localTime: localTime,
+        cue: cue,
+        imageBytes: snapshot.data,
+        fitMode: _fitMode,
+        captionStyle: _captionStyle,
+        videoView: videoView,
+      ),
+    );
+  }
+
+  /// Preview frame for the playhead clip, blended with the
+  /// outgoing clip while the playhead is inside a transition
+  /// overlap (v0.3.1, see preview_transition.dart). The incoming
+  /// clip keeps the decoded video surface + caption; the
+  /// outgoing clip renders from its thumbnail/photo bytes.
+  Widget _previewFrameStack(
+    Clip? currentClip,
+    double localTime,
+    CaptionCue? currentCue,
+    Widget? videoView,
+  ) {
+    if (currentClip == null) {
+      return PreviewFrame(
+        clip: null,
+        localTime: 0,
+        captionStyle: _captionStyle,
+      );
+    }
+    final incoming = _frameFor(
+      currentClip,
+      localTime,
+      cue: currentCue,
+      videoView: videoView,
+    );
+    final blend = previewTransitionBlend(
+      clips: _clips,
+      starts: widget.core.clipStartTimes(_clips),
+      transitionDurations: widget.core.transitionDurations(_clips),
+      playhead: _playhead,
+    );
+    if (blend == null || _clips[blend.incomingIndex].id != currentClip.id) {
+      return incoming;
+    }
+    final starts = widget.core.clipStartTimes(_clips);
+    final outgoing = _clips[blend.outgoingIndex];
+    final outgoingLocal = (_playhead - starts[blend.outgoingIndex])
+        .clamp(0.0, outgoing.duration)
+        .toDouble();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        color: Colors.black,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Transform.translate(
+                  key: const Key('preview-transition-outgoing'),
+                  offset: Offset(blend.outgoingOffsetX * width, 0),
+                  child: _frameFor(outgoing, outgoingLocal),
+                ),
+                Transform.translate(
+                  offset: Offset(blend.incomingOffsetX * width, 0),
+                  child: Opacity(
+                    key: const Key('preview-transition-incoming'),
+                    opacity: blend.incomingOpacity,
+                    child: incoming,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _previewArea() {
     final (:clip, :localTime) = _playheadClip();
     final currentClip = clip;
@@ -1661,24 +1754,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: _aspect.ratio,
-                    child: currentClip == null
-                        ? PreviewFrame(
-                            clip: null,
-                            localTime: 0,
-                            captionStyle: _captionStyle,
-                          )
-                        : FutureBuilder<Uint8List?>(
-                            future: _previewBytesFor(currentClip),
-                            builder: (context, snapshot) => PreviewFrame(
-                              clip: currentClip,
-                              localTime: localTime,
-                              cue: currentCue,
-                              imageBytes: snapshot.data,
-                              fitMode: _fitMode,
-                              captionStyle: _captionStyle,
-                              videoView: videoView,
-                            ),
-                          ),
+                    child: _previewFrameStack(
+                      currentClip,
+                      localTime,
+                      currentCue,
+                      videoView,
+                    ),
                   ),
                 ),
               ),
@@ -2989,7 +3070,7 @@ class _EditorScreenState extends State<EditorScreen> {
             },
           ),
         const SizedBox(height: 12),
-        const Text('Transition into this clip (export xfade)'),
+        const Text('Transition into this clip (preview blend + export xfade)'),
         const SizedBox(height: 6),
         if (_selected == 0)
           const Text('First clip has no transition — select a later clip.')

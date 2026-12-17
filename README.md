@@ -8,7 +8,9 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.1.31 — editor + Rust core +
+> **Status: v0.2.0 — systematic UI/UX redesign (design system,
+> grouped Edit/Text/Audio/AI/Export tools, home search/sort,
+> timeline zoom) on top of editor + Rust core +
 > native bridge + real media import + FFmpeg export.** The timeline editor,
 > caption editing, cargokit native linking of the Rust core
 > (Android/iOS/Linux/macOS/Windows), MP4/MOV/WAV import with real
@@ -43,8 +45,9 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
   Shoon, ~207 MB once, then offline), Diagnostics screen that
   really runs each sidecar and copies a bug-report text, and a
   Burmese help sheet on first launch
-- Home screen: projects list (thumbnail, rename, delete),
-  New project, and 6 one-tap templates (TikTok Captions,
+- Home screen: projects list/grid with search + sort (thumbnail,
+  rename, delete), New project, and 6 one-tap templates in a
+  horizontal rail (TikTok Captions,
   YouTube Vlog, Square Promo, Karaoke, Cinematic, Photo
   Slideshow) setting aspect/captions/look + bundled music;
   projects autosave into the library

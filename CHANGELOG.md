@@ -4,6 +4,29 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — 2026-12-17
+
+### Changed
+- Systematic UI/UX redesign on a design system
+  (`lib/ui/design_system.dart`): spacing 4/8/12/16/24, radius
+  8/12/16/20, type scale, >=48px touch targets, AA-contrast text
+  in light and dark, shared section header / tool button / empty
+  state / status banner / progress row / snackbar components used
+  by home, editor, panels, diagnostics and help.
+- Home: clear hierarchy (New project primary, compact AI pack),
+  templates as a horizontal rail, projects search + sort
+  (newest/name/longest), responsive project grid on tablet/desktop.
+- Editor: CapCut-style grouped bottom bar / side rail —
+  Edit / Text / Audio / AI / Export (AI panel has Auto Caption /
+  AI Remove / AI Voice sub-tabs; Audio is its own panel with
+  voiceover, music, ducking and beats), bottom-sheet style tool
+  panel with drag handle + swipe-down close on phones, timeline
+  zoom in/out, readable clip labels and playhead.
+- Consistent empty/loading/error/success states and progress;
+  semantics labels on grouped tools; verified no overflow at
+  360x740, 390x844, 844x390, 800x1280 and 1280x800 in light/dark
+  at text scale 1.0 and 1.3 (widget tests + screenshots).
+
 ## [0.1.39] — 2026-12-16
 
 ### Added

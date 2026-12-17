@@ -4,6 +4,18 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] — 2026-12-17
+
+### Changed
+- Windows/Linux packages now bundle a **pinned** BtbN FFmpeg LGPL
+  static build (`n8.1.3-1018-g945159fc5b`, release
+  `autobuild-2026-11-30-12-45`) instead of floating `latest`;
+  CI verifies each archive against the release `checksums.sha256`
+  and fails on mismatch. Month-end autobuilds are kept upstream
+  for two years. No app behaviour change.
+- Roadmap status corrected to match shipped features (project
+  save/load, photo/audio, platform releases).
+
 ## [0.2.1] — 2026-12-17
 
 ### Fixed

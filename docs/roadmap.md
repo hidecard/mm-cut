@@ -136,6 +136,7 @@ possible); AI panels never fake a result.
       in preview synced to the playhead (offset/loop/volume,
       max 8 tracks), music ducked to 25% under voice/caption cues
       as an approximation of export sidechain/envelope ducking
+- [x] App auto-update check + model update check (v0.3.2): GitHub latest-tag banner, platform asset link, disable switch, offline fail-silent; model SHA-256 re-verify + re-download stale.
 - [x] Blended transition preview (v0.3.1): fade/dissolve opacity
       ramp + slide translate in preview over the same clamped
       overlap window as export xfade; outgoing clip from

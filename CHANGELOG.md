@@ -4,6 +4,23 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] — 2026-12-17
+
+### Added
+- **App auto-update check** — on launch (native builds) Mm Cut
+  asks the GitHub releases API for the latest tag; only a
+  strictly newer, non-prerelease tag shows a home banner with
+  the platform download asset (APK / setup.exe / DMG / AppImage,
+  release page as fallback) and a copy-link action. Offline,
+  rate-limited or malformed responses fail silently — no fake
+  update, launch never blocks. A "Check for updates" switch on
+  home disables it (persisted; disabled = no request at all).
+  Web does not check (served fresh).
+- **Model update check** — the AI pack card can re-hash every
+  installed pinned model against the catalog SHA-256 and
+  re-download any stale/corrupt copy ("Check model updates").
+  Explicit tap only; matching models report up to date.
+
 ## [0.3.1] — 2026-12-17
 
 ### Added

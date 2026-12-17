@@ -197,4 +197,42 @@ void main() {
       expect(clip.isDemo, isFalse);
     });
   });
+
+  group('voiceFxFilter', () {
+    test('default needs no processing', () {
+      expect(voiceFxFilter(const VoiceFx()), isNull);
+      expect(const VoiceFx().isDefault, isTrue);
+    });
+    test('speed only uses atempo, pitch untouched', () {
+      expect(voiceFxFilter(const VoiceFx(speed: 1.5)), 'atempo=1.500');
+      expect(voiceFxFilter(const VoiceFx(speed: 0.5)), 'atempo=0.500');
+    });
+    test('pitch +12st-equivalent math at +6: asetrate up, tempo restored', () {
+      final f = voiceFxFilter(const VoiceFx(pitchSemitones: 6))!;
+      // 24000 * sqrt(2) = 33941; compensation atempo = 1/sqrt(2).
+      expect(f, 'asetrate=33941,aresample=24000,atempo=0.707');
+    });
+    test('pitch down + speed combined', () {
+      final f = voiceFxFilter(const VoiceFx(speed: 2, pitchSemitones: -6))!;
+      expect(f, contains('asetrate=16971'));
+      expect(f, endsWith('atempo=2.000'));
+    });
+    test('out of range refused', () {
+      expect(() => voiceFxFilter(const VoiceFx(speed: 3)), throwsArgumentError);
+      expect(
+        () => voiceFxFilter(const VoiceFx(pitchSemitones: 7)),
+        throwsArgumentError,
+      );
+    });
+    test('args plan shape', () {
+      final args = voiceFxArgs(
+        inputWavPath: 'in.wav',
+        outputWavPath: 'out.wav',
+        fx: const VoiceFx(speed: 1.25),
+      );
+      expect(args.first, 'ffmpeg');
+      expect(args, contains('atempo=1.250'));
+      expect(args.last, 'out.wav');
+    });
+  });
 }

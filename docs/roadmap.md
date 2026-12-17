@@ -87,7 +87,9 @@ possible); AI panels never fake a result.
       abstraction, voice-WAV → timeline clip plan, gated UI panel;
       synthesis smoke test not run (no ONNX TTS runner in dev VM)
 - [x] Verify `ort` TTS inference + bundle ONNX TTS sidecar
-- [ ] In-app synthesis on a real device; speed/pitch; English voices
+- [x] AI voice speed (0.5–2.0x) + pitch (-6..+6 st) sliders (v0.2.5,
+      FFmpeg atempo/asetrate core filters, honest fallback)
+- [ ] In-app synthesis on a real device; English voices
 
 ## Stage 6 — Editor depth
 

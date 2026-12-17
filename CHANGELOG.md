@@ -4,6 +4,19 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.9] — 2026-12-17
+
+### Fixed
+- **Linux CI build** — the media_kit_video Linux plugin
+  pkg-config-links the *system* libmpv + epoxy (media_kit_libs_linux
+  bundles no libmpv), but the build-linux job never installed them,
+  so CMake failed on `PkgConfig::mpv` and **v0.2.8 shipped with no
+  Linux tar.gz/.deb/AppImage** (APK/AAB/Windows/macOS/web were fine;
+  Linux decoded preview was not CI-proven). The job now installs
+  `libmpv-dev libepoxy-dev`, the .deb declares
+  `libmpv2 | libmpv1, libepoxy0` runtime deps, and the AppImage
+  likewise needs host GTK 3 + libmpv. No app behaviour change.
+
 ## [0.2.8] — 2026-12-17
 
 ### Added

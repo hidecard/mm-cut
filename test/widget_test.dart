@@ -64,9 +64,9 @@ void main() {
 
   testWidgets('AI panel shows honest model status', (tester) async {
     await pumpAt(tester, const Size(1280, 800), Brightness.light);
-    await tester.ensureVisible(find.text('Auto Caption'));
+    await tester.tap(find.text('AI'));
     await tester.pump();
-    await tester.tap(find.text('Auto Caption'));
+    await tester.tap(find.text('Auto Caption').first);
     await tester.pump();
     expect(find.text('Model not installed yet'), findsOneWidget);
     expect(find.textContaining('no API'), findsWidgets);
@@ -86,9 +86,8 @@ void main() {
 
   testWidgets('captions panel lists cues and SRT preview', (tester) async {
     await pumpAt(tester, const Size(1280, 800), Brightness.light);
-    await tester.ensureVisible(find.text('Captions'));
+    await tester.tap(find.text('Text'));
     await tester.pump();
-    await tester.tap(find.text('Captions'));
     await tester.pump();
     expect(find.text('Caption cues'), findsOneWidget);
     expect(find.textContaining('00:00:00,000'), findsOneWidget);

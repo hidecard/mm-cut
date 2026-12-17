@@ -160,6 +160,9 @@ void main() {
       await pumpHome(tester, store);
       expect(find.text('New project · ပရောဂျက် အသစ်'), findsOneWidget);
       expect(find.text('TikTok Captions'), findsOneWidget);
+      // Templates are a horizontal rail: last card after scrolling.
+      await tester.drag(find.byType(ListView).at(1), const Offset(-900, 0));
+      await tester.pumpAndSettle();
       expect(find.text('Photo Slideshow'), findsOneWidget);
       expect(find.text('My Vlog'), findsOneWidget);
       expect(find.textContaining('2 clips'), findsNWidgets(2));
@@ -208,7 +211,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'New Name');
+      await tester.enterText(find.byType(TextField).last, 'New Name');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect((await store.listProjects()).single.name, 'New Name');

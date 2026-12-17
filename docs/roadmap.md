@@ -108,7 +108,7 @@ possible); AI panels never fake a result.
       Approximation — export is the reference render
 - [x] Decoded playback preview (v0.1.22): platform decoder
       (video_player, Android/iOS/macOS) synced to playhead/clip,
-      clip speed/volume applied; Windows/Linux/web and
+      clip speed/volume applied; Windows/Linux via media_kit/libmpv (v0.2.8); web and
       demo/photo/freeze/reverse fall back to thumbnail preview
       with the reason shown
 - [x] Silence auto-cut (silencedetect suggestion + apply split,

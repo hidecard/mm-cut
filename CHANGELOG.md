@@ -4,6 +4,23 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-17
+
+### Added
+- **Multi-track preview audio** — music and voice tracks are now
+  audible during preview, synced to the playhead: each track
+  starts at its start offset, loops when loop is on, and plays at
+  its volume slider (capped at 100% in preview), reusing the
+  preview decoder (video_player / media_kit) as an audio-only
+  player per track, up to 8 tracks. Auto-ducking is approximated
+  in preview: music drops to 25% while a voice track is active or
+  a caption cue is on screen (export's sidechain compressor /
+  volume envelope remains the exact reference). A track whose
+  decoder fails is skipped in preview only, with the count shown
+  in the Audio panel; export mixing is unaffected. Real-device
+  audibility/sync still needs Smith's phone check — CI and fake-
+  player tests prove the wiring, not the sound.
+
 ## [0.2.9] — 2026-12-17
 
 ### Fixed

@@ -279,6 +279,50 @@ const List<ModelSpec> modelCatalog = [
     sha256: 'e8eb76f4f08e5f5863ecb0153e7bde346e54b3eb5478c37c08ce4eb0a773a919',
     sizeBytes: 173127303,
   ),
+  // English voice pinned 2026-12-17: Piper en_US-ljspeech-medium,
+  // downloaded firsthand (63,531,379 B) from rhasspy/piper-voices;
+  // MODEL_CARD: LJ Speech dataset public domain, trained from
+  // scratch. Phonemization is CMUdict (BSD-2-Clause) in our own
+  // runner — no espeak-ng (GPL) bundled. Needs config + dict below.
+  ModelSpec(
+    id: 'piper-en-ljspeech',
+    job: AiJobKind.aiVoice,
+    displayName: 'English voice — LJ Speech (Piper, public domain)',
+    fileName: 'en_US-ljspeech-medium.onnx',
+    approxSizeMb: 64,
+    license: 'Public domain (LJ Speech dataset)',
+    commercialUseAllowed: true,
+    downloadUrl:
+        'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx',
+    sha256: '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22',
+    sizeBytes: 63531379,
+  ),
+  ModelSpec(
+    id: 'piper-en-config',
+    job: AiJobKind.aiVoice,
+    displayName: 'English voice config (needed with LJ Speech above)',
+    fileName: 'en_US-ljspeech-medium.onnx.json',
+    approxSizeMb: 1,
+    license: 'Public domain (LJ Speech dataset)',
+    commercialUseAllowed: true,
+    downloadUrl:
+        'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json',
+    sha256: '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860',
+    sizeBytes: 4972,
+  ),
+  ModelSpec(
+    id: 'cmudict-en',
+    job: AiJobKind.aiVoice,
+    displayName: 'English pronunciation dictionary (CMUdict, needed)',
+    fileName: 'cmudict.dict',
+    approxSizeMb: 4,
+    license: 'BSD-2-Clause (Carnegie Mellon University)',
+    commercialUseAllowed: true,
+    downloadUrl:
+        'https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict',
+    sha256: '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22',
+    sizeBytes: 3618488,
+  ),
   ModelSpec(
     id: 'mms-tts-mya',
     job: AiJobKind.aiVoice,

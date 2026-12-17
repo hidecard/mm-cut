@@ -28,7 +28,8 @@ enum NaraVoice {
   shoon('shoon', 'Shoon', 'nara-mini-shoon'),
   thazin('thazin', 'Thazin', 'nara-mini-thazin'),
   koBanyar('ko-banyar', 'Ko Banyar', 'nara-mini-ko-banyar'),
-  htetMyat('htet-myat', 'Htet Myat', 'nara-mini-htet-myat');
+  htetMyat('htet-myat', 'Htet Myat', 'nara-mini-htet-myat'),
+  englishLj('en-ljspeech', 'English (LJ)', 'piper-en-ljspeech');
 
   const NaraVoice(this.id, this.label, this.modelId);
   final String id;
@@ -36,7 +37,16 @@ enum NaraVoice {
 
   /// Catalog id in [modelCatalog] for this voice's model package.
   final String modelId;
+
+  bool get isEnglish => this == NaraVoice.englishLj;
+
+  /// WAV sample rate this voice synthesizes at (Nara 24 kHz verified,
+  /// Piper LJ Speech 22,050 Hz from its config).
+  int get sampleRate => isEnglish ? 22050 : 24000;
 }
+
+/// Extra catalog files the English voice needs beside its model.
+const englishVoiceExtraModelIds = ['piper-en-config', 'cmudict-en'];
 
 const _myanmarDigits = {
   '၀': 'သုည',
@@ -116,6 +126,8 @@ List<String> ttsArgs({
   required String voiceId,
   required String text,
   required String outputWavPath,
+  String? configPath,
+  String? dictPath,
 }) {
   if (text.trim().isEmpty) {
     throw ArgumentError('Text to speak must not be empty.');
@@ -129,6 +141,8 @@ List<String> ttsArgs({
     text,
     '--output',
     outputWavPath,
+    if (configPath != null) ...['--config', configPath],
+    if (dictPath != null) ...['--dict', dictPath],
   ];
 }
 
@@ -173,6 +187,8 @@ abstract class TtsRunner {
     required String voiceId,
     required String text,
     required String outputWavPath,
+    String? configPath,
+    String? dictPath,
     void Function(String stage)? onProgress,
   });
 }
@@ -199,6 +215,8 @@ class UnavailableTtsRunner implements TtsRunner {
     required String voiceId,
     required String text,
     required String outputWavPath,
+    String? configPath,
+    String? dictPath,
     void Function(String stage)? onProgress,
   }) async {
     throw StateError(statusLabel);
@@ -229,6 +247,8 @@ class ProcessTtsRunner implements TtsRunner {
     required String voiceId,
     required String text,
     required String outputWavPath,
+    String? configPath,
+    String? dictPath,
     void Function(String stage)? onProgress,
   }) async {
     if (!isAvailable) throw StateError(statusLabel);
@@ -244,6 +264,8 @@ class ProcessTtsRunner implements TtsRunner {
         voiceId: voiceId,
         text: normalized,
         outputWavPath: outputWavPath,
+        configPath: configPath,
+        dictPath: dictPath,
       ),
     );
     final stderr = StringBuffer();
@@ -284,6 +306,15 @@ String? aiVoiceBlocker({
     return 'Install the ${voice.label} voice model first '
         '(~${spec.approxSizeMb} MB, one-time, then fully offline).';
   }
+  if (voice.isEnglish) {
+    for (final extraId in englishVoiceExtraModelIds) {
+      if (models.stateOf(extraId) != ModelState.installed) {
+        final extra = modelCatalog.firstWhere((m) => m.id == extraId);
+        return 'Install "${extra.displayName}" too — the English '
+            'voice needs its config + pronunciation dictionary.';
+      }
+    }
+  }
   if (!runner.isAvailable) return runner.statusLabel;
   return null;
 }
@@ -299,7 +330,11 @@ String? aiVoiceBlocker({
 /// Nara Mini v1 WAV output is 24 kHz (verified on synthesized
 /// samples), which the asetrate step relies on.
 class VoiceFx {
-  const VoiceFx({this.speed = 1.0, this.pitchSemitones = 0.0});
+  const VoiceFx({
+    this.speed = 1.0,
+    this.pitchSemitones = 0.0,
+    this.sampleRate = 24000,
+  });
 
   /// Playback speed multiplier, 0.5–2.0.
   final double speed;
@@ -307,7 +342,8 @@ class VoiceFx {
   /// Pitch shift in semitones, -6..+6 (duration preserved).
   final double pitchSemitones;
 
-  static const sampleRate = 24000;
+  /// Source WAV sample rate (Nara 24000, Piper English 22050).
+  final int sampleRate;
 
   bool get isDefault => speed == 1.0 && pitchSemitones == 0.0;
 
@@ -350,9 +386,9 @@ String? voiceFxFilter(VoiceFx fx) {
   if (fx.pitchSemitones != 0) {
     // 2^(st/12) frequency factor.
     final factor = math.pow(2, fx.pitchSemitones / 12).toDouble();
-    final rate = (VoiceFx.sampleRate * factor).round();
+    final rate = (fx.sampleRate * factor).round();
     parts.add('asetrate=$rate');
-    parts.add('aresample=${VoiceFx.sampleRate}');
+    parts.add('aresample=${fx.sampleRate}');
     parts.add(_atempoChain(1 / factor));
   }
   if (fx.speed != 1.0) parts.add(_atempoChain(fx.speed));

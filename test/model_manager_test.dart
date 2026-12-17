@@ -67,7 +67,7 @@ void main() {
 
   group('LocalModelManager', () {
     test(
-      'Burmese fine-tunes + whisper base/small + u2netp + Nara pinned; rest unpinned',
+      'Burmese fine-tunes + whisper + u2netp + Nara + Piper pinned; rest unpinned',
       () {
         for (final (id, size, sha) in [
           (
@@ -156,6 +156,28 @@ void main() {
           expect(spec.sizeBytes, size, reason: id);
           expect(spec.sha256, sha, reason: id);
         }
+        for (final (id, size, sha) in [
+          (
+            'piper-en-ljspeech',
+            63531379,
+            '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22',
+          ),
+          (
+            'piper-en-config',
+            4972,
+            '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860',
+          ),
+          (
+            'cmudict-en',
+            3618488,
+            '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22',
+          ),
+        ]) {
+          final spec = modelCatalog.firstWhere((m) => m.id == id);
+          expect(spec.installable, isTrue, reason: id);
+          expect(spec.sizeBytes, size, reason: id);
+          expect(spec.sha256, sha, reason: id);
+        }
         final rest = modelCatalog.where(
           (m) =>
               !m.id.startsWith('whisper-burmese-') &&
@@ -163,7 +185,9 @@ void main() {
               m.id != 'whisper-base' &&
               m.id != 'whisper-small' &&
               m.id != 'u2netp' &&
-              !m.id.startsWith('nara-mini-'),
+              !m.id.startsWith('nara-mini-') &&
+              !m.id.startsWith('piper-en-') &&
+              m.id != 'cmudict-en',
         );
         expect(rest.every((m) => !m.installable), isTrue);
         expect(rest.every((m) => m.unavailableReason != null), isTrue);

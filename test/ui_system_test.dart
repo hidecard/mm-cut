@@ -115,7 +115,7 @@ void main() {
     expect(find.text('AI Voice'), findsOneWidget);
     await tester.tap(find.text('AI Voice'));
     await tester.pump();
-    expect(find.textContaining('Burmese AI voice'), findsWidgets);
+    expect(find.textContaining('AI voice (Burmese + English)'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

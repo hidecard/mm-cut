@@ -12,6 +12,7 @@ import 'package:mm_cut/core/model_manager.dart';
 import 'package:mm_cut/ui/diagnostics_screen.dart';
 import 'package:mm_cut/ui/editor_screen.dart';
 import 'package:mm_cut/ui/theme.dart';
+import 'package:mm_cut/core/update_check.dart';
 
 Future<void> pumpAt(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
@@ -51,7 +52,13 @@ Future<void> loadRealFonts() async {
   ]);
 }
 
-MmCutApp homeApp() {
+class _FakeUpdateFetcher implements UpdateFetcher {
+  @override
+  Future<String?> fetchLatestReleaseJson() async =>
+      '{"tag_name":"v9.9.9","html_url":"https://github.com/hidecard/mm-cut/releases/tag/v9.9.9","assets":[{"name":"mm-cut-android-v9.9.9.apk","browser_download_url":"https://example.com/app.apk"}]}';
+}
+
+MmCutApp homeApp({bool withUpdate = false}) {
   MmCutProject sample() => MmCutProject(
     clips: [
       Clip(
@@ -70,6 +77,12 @@ MmCutApp homeApp() {
     cues: const [],
   );
   return MmCutApp(
+    updateChecker: withUpdate
+        ? UpdateChecker(
+            fetcher: _FakeUpdateFetcher(),
+            settings: InMemoryUpdateSettingsStore(),
+          )
+        : null,
     homeModelManager: LocalModelManager(
       downloader: const UnavailableModelDownloader(),
       storage: InMemoryModelStorage(),
@@ -117,6 +130,34 @@ void main() {
     await expectLater(
       find.byType(MmCutApp),
       matchesGoldenFile('../docs/ui-preview/ui-home-phone-light.png'),
+    );
+  });
+  testWidgets('ui home update phone dark', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(homeApp(withUpdate: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Update v9.9.9'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-update-phone-dark.png'),
+    );
+  });
+  testWidgets('ui home update phone light', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(homeApp(withUpdate: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Update v9.9.9'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-update-phone-light.png'),
     );
   });
   testWidgets('ui phone dark', (tester) async {

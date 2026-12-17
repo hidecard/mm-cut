@@ -516,6 +516,34 @@ class LocalModelManager implements ModelManager {
     }
   }
 
+  /// Model update check (v0.3.2): re-hashes every installed,
+  /// pinned model file and returns ids whose bytes no longer
+  /// match the catalog SHA-256 — i.e. an older/corrupt copy that
+  /// a re-download would update. Matching files are up to date;
+  /// not-installed models are not "updates". Explicit call only
+  /// (hashing a 170 MB voice takes a moment), never on launch.
+  Future<List<String>> modelsNeedingUpdate() async {
+    final stale = <String>[];
+    for (final spec in _catalog) {
+      if (!spec.installable) continue;
+      final bytes = await storage.read(spec.cachePath);
+      if (bytes == null) continue;
+      if (sha256Hex(bytes) != spec.sha256!.toLowerCase()) {
+        stale.add(spec.id);
+      }
+    }
+    return stale;
+  }
+
+  /// Re-downloads a model even when already installed (the update
+  /// action for [modelsNeedingUpdate]). Same verify-before-cache
+  /// rule as [install]; on failure the old file is already gone,
+  /// so the state honestly shows failed/not-installed.
+  Future<void> updateModel(String modelId) async {
+    await remove(modelId);
+    await install(modelId);
+  }
+
   @override
   Future<void> remove(String modelId) async {
     final spec = _spec(modelId);

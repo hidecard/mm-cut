@@ -2229,8 +2229,8 @@ class _EditorScreenState extends State<EditorScreen> {
         'On-device matting · နောက်ခံ ဖယ်ရှားရန်',
       ),
       EditorTool.aiVoice => (
-        'Burmese AI voice',
-        'Offline Nara voices · မြန်မာ AI အသံ',
+        'AI voice (Burmese + English)',
+        'Offline Nara + Piper English voices · မြန်မာ AI အသံ',
       ),
       EditorTool.export => ('Export video', 'No watermark, ever · ထုတ်ယူရန်'),
     };
@@ -3902,7 +3902,7 @@ class _EditorScreenState extends State<EditorScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Generate voice (offline Burmese TTS)',
+          'Generate voice (offline Burmese + English TTS)',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),
@@ -3993,8 +3993,8 @@ class _EditorScreenState extends State<EditorScreen> {
         Text(
           _voiceStatus ??
               blocker ??
-              'Ready: speech is synthesized on-device (Nara Mini v1, '
-                  'Apache-2.0) and added to the timeline as a voice clip.',
+              'Ready: speech is synthesized on-device (Nara Burmese / '
+                  'Piper English LJ, offline) and added as a voice clip.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -4025,11 +4025,24 @@ class _EditorScreenState extends State<EditorScreen> {
       final wavPath = appSupportDir != null
           ? '$appSupportDir/mm-cut-voice-$_voiceCounter.wav'
           : 'mm-cut-voice-$_voiceCounter.wav';
+      String? configPath;
+      String? dictPath;
+      if (_voice.isEnglish) {
+        configPath = await _models.installedPathOf('piper-en-config');
+        dictPath = await _models.installedPathOf('cmudict-en');
+        if (configPath == null || dictPath == null) {
+          throw StateError(
+            'English voice config/dictionary missing from cache.',
+          );
+        }
+      }
       await _tts.synthesize(
         modelPath: modelPath,
         voiceId: _voice.id,
         text: _voiceText.text,
         outputWavPath: wavPath,
+        configPath: configPath,
+        dictPath: dictPath,
         onProgress: (stage) {
           if (mounted) setState(() => _voiceStatus = stage);
         },
@@ -4040,7 +4053,11 @@ class _EditorScreenState extends State<EditorScreen> {
       // never silently claimed.
       var clipPath = wavPath;
       var fxNote = '';
-      final fx = VoiceFx(speed: _voiceSpeed, pitchSemitones: _voicePitch);
+      final fx = VoiceFx(
+        speed: _voiceSpeed,
+        pitchSemitones: _voicePitch,
+        sampleRate: _voice.sampleRate,
+      );
       if (!fx.isDefault) {
         if (!_exportExecutor.isAvailable) {
           fxNote =

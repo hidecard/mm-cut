@@ -10,6 +10,8 @@ import 'core/model_manager.dart';
 import 'core/onboarding_factory.dart';
 import 'core/project_library_factory.dart';
 import 'core/sidecar_factory.dart';
+import 'core/update_check.dart';
+import 'core/update_check_factory.dart';
 
 import 'core/bridge_core_service.dart';
 import 'core/rust_bridge.dart';
@@ -48,6 +50,7 @@ Future<void> main() async {
       gateway: createCoreGateway(),
       projectLibrary: createDefaultProjectLibrary(),
       onboardingStore: createDefaultOnboardingStore(),
+      updateChecker: createDefaultUpdateChecker(),
     ),
   );
 }
@@ -65,6 +68,7 @@ class MmCutApp extends StatefulWidget {
     this.projectLibrary,
     this.onboardingStore,
     this.homeModelManager,
+    this.updateChecker,
   });
 
   /// Bridge-backed when the Rust core loaded, Dart fallback otherwise.
@@ -81,6 +85,7 @@ class MmCutApp extends StatefulWidget {
 
   /// Injectable AI-pack manager for home (tests/screenshots).
   final LocalModelManager? homeModelManager;
+  final UpdateChecker? updateChecker;
 
   @override
   State<MmCutApp> createState() => _MmCutAppState();
@@ -109,6 +114,7 @@ class _MmCutAppState extends State<MmCutApp> {
               onToggleTheme: _toggleTheme,
               onboardingStore: widget.onboardingStore,
               modelManager: widget.homeModelManager,
+              updateChecker: widget.updateChecker,
             )
           : EditorScreen(
               gateway: widget.gateway,

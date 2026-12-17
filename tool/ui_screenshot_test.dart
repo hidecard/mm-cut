@@ -247,6 +247,56 @@ void main() {
       matchesGoldenFile('../docs/ui-preview/ui-phone-audio.png'),
     );
   });
+  testWidgets('ui phone transition blend', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: MmCutTheme.dark(),
+        home: EditorScreen(
+          initialProject: MmCutProject(
+            clips: [
+              Clip(
+                id: 'c1',
+                name: 'Intro',
+                sourcePath: 'demo://intro',
+                sourceDuration: 4,
+                trimEnd: 4,
+              ),
+              Clip(
+                id: 'c2',
+                name: 'Main',
+                sourcePath: 'demo://main',
+                sourceDuration: 4,
+                trimEnd: 4,
+                transitionIn: TransitionType.fade,
+                transitionDuration: 2,
+              ),
+            ],
+            cues: const [],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Play'));
+    await tester.pump();
+    // Playhead 3.0s: mid-overlap, incoming at ~50% opacity.
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+      find.byKey(const Key('preview-transition-incoming')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone-transition.png'),
+    );
+    await tester.tap(find.text('Pause'));
+    await tester.pump();
+  });
   testWidgets('ui help phone dark', (tester) async {
     await pumpHomeAt(tester, const Size(390, 844));
     await tester.tap(find.byTooltip('Help · သုံးနည်း'));

@@ -39,6 +39,7 @@ import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
 import 'design_system.dart';
 import 'preview_frame.dart';
+import 'preview_audio.dart';
 import 'preview_player.dart';
 import 'preview_player_factory.dart';
 import 'theme.dart';
@@ -250,6 +251,17 @@ class _EditorScreenState extends State<EditorScreen> {
   double? _previewAppliedSpeed;
   double? _previewAppliedVolume;
   bool? _previewAppliedPlaying;
+
+  /// Multi-track preview audio players, one per audio track id
+  /// (v0.3.0). Reuses the preview decoder as an audio-only player;
+  /// failures are silent in preview (export still mixes) but
+  /// counted in [_previewAudioStatus] so the UI stays honest.
+  final Map<String, PreviewPlayerController> _previewAudio = {};
+  final Set<String> _previewAudioOpening = {};
+  final Set<String> _previewAudioFailed = {};
+  final Map<String, double> _previewAudioVolume = {};
+  final Map<String, bool> _previewAudioPlaying = {};
+  String? _previewAudioStatus;
   AspectPreset _aspect = AspectPreset.vertical;
   EditorTool _tool = EditorTool.edit;
   bool _panelOpen = true;
@@ -526,6 +538,10 @@ class _EditorScreenState extends State<EditorScreen> {
     _previewGeneration++;
     _previewPlayer?.dispose();
     _previewPlayer = null;
+    for (final player in _previewAudio.values) {
+      player.dispose();
+    }
+    _previewAudio.clear();
     _exportExecutor.cancel();
     super.dispose();
   }
@@ -576,7 +592,107 @@ class _EditorScreenState extends State<EditorScreen> {
   /// change, apply clip speed/volume, seek on drift/scrub, play or
   /// pause with the timeline. Any failure falls back to the
   /// thumbnail preview with the reason in [_previewStatus].
+  /// Keep music/voice tracks audible in preview, synced to the
+  /// playhead (v0.3.0). Called on every playhead tick/scrub via
+  /// [_syncPreviewPlayer]; ducking approximates export (see
+  /// preview_audio.dart). A track whose decoder fails is skipped
+  /// in preview only — export mixing is unaffected.
+  void _syncPreviewAudio() {
+    final tracks = _audioTracks
+        .where((t) => t.sourcePath.trim().isNotEmpty)
+        .take(previewAudioMaxTracks)
+        .toList();
+    final ids = {for (final t in tracks) t.id};
+    for (final id in _previewAudio.keys.toList()) {
+      if (!ids.contains(id)) {
+        _previewAudio.remove(id)?.dispose();
+        _previewAudioVolume.remove(id);
+        _previewAudioPlaying.remove(id);
+        _previewAudioFailed.remove(id);
+      }
+    }
+    final ducked = previewMusicDucked(
+      tracks: tracks,
+      duckMusic: _duckMusic,
+      duckRanges: [
+        for (final cue in _cues)
+          if (cue.end > cue.start) DuckRange(cue.start, cue.end),
+      ],
+      playhead: _playhead,
+    );
+    for (final track in tracks) {
+      var player = _previewAudio[track.id];
+      if (player == null) {
+        if (_previewAudioFailed.contains(track.id) ||
+            _previewAudioOpening.contains(track.id)) {
+          continue;
+        }
+        player = (widget.previewPlayerFactory ?? createDefaultPreviewPlayer)();
+        _previewAudio[track.id] = player;
+        _previewAudioOpening.add(track.id);
+        player
+            .open(track.sourcePath)
+            .then((_) {
+              _previewAudioOpening.remove(track.id);
+              if (mounted) _syncPreviewAudio();
+            })
+            .catchError((Object _) {
+              _previewAudioOpening.remove(track.id);
+              _previewAudioFailed.add(track.id);
+              _previewAudio.remove(track.id)?.dispose();
+              if (mounted) {
+                setState(
+                  () => _previewAudioStatus =
+                      'Preview audio unavailable for '
+                      '${_previewAudioFailed.length} track(s) — '
+                      'export still mixes them.',
+                );
+              }
+            });
+        continue;
+      }
+      if (!player.isReady) continue;
+      final active = previewTrackActive(track, _playhead);
+      final volume = previewTrackVolume(
+        track,
+        ducked: ducked,
+        playhead: _playhead,
+      );
+      if (_previewAudioVolume[track.id] != volume) {
+        _previewAudioVolume[track.id] = volume;
+        player.setVolume(volume);
+      }
+      final expected = previewTrackSourceTime(track, _playhead);
+      final actual = player.position.inMilliseconds / 1000;
+      if (active &&
+          previewNeedsSeek(
+            expectedSeconds: expected,
+            actualSeconds: actual,
+            playing: _playing,
+          )) {
+        player.seekTo(Duration(milliseconds: (expected * 1000).round()));
+      }
+      final shouldPlay = _playing && active;
+      if (_previewAudioPlaying[track.id] != shouldPlay) {
+        _previewAudioPlaying[track.id] = shouldPlay;
+        if (shouldPlay) {
+          player.play();
+        } else {
+          player.pause();
+        }
+      }
+    }
+    if (_audioTracks.length > previewAudioMaxTracks &&
+        _previewAudioStatus == null &&
+        mounted) {
+      _previewAudioStatus =
+          'Preview plays the first $previewAudioMaxTracks audio '
+          'tracks; export mixes all ${_audioTracks.length}.';
+    }
+  }
+
   void _syncPreviewPlayer() {
+    _syncPreviewAudio();
     final (:clip, :localTime) = _playheadClip();
     if (clip == null) {
       _previewPlayer?.pause();
@@ -2408,7 +2524,9 @@ class _EditorScreenState extends State<EditorScreen> {
           title: const Text('Auto-duck music under voice'),
           subtitle: const Text(
             'Export lowers music while voice tracks play '
-            '(sidechain) and under caption cues.',
+            '(sidechain) and under caption cues. Preview plays '
+            'music + voice with the playhead and ducks music to '
+            '25% as an approximation.',
           ),
           value: _duckMusic,
           onChanged: (v) {
@@ -2417,6 +2535,11 @@ class _EditorScreenState extends State<EditorScreen> {
             _refreshExportPlan();
           },
         ),
+        if (_previewAudioStatus != null)
+          Text(
+            _previewAudioStatus!,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (_audioTracks.isEmpty)
           const Text('None — import music or voice to mix over clip audio.'),
         for (var i = 0; i < _audioTracks.length; i++) ...[

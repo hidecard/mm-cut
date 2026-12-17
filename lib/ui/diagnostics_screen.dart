@@ -29,6 +29,8 @@ class _AiPackCardState extends State<AiPackCard> {
   int _installedCount = 0;
   AiPackProgress? _progress;
   String? _error;
+  bool _checkingUpdates = false;
+  List<String>? _staleModels;
 
   @override
   void initState() {
@@ -66,6 +68,43 @@ class _AiPackCardState extends State<AiPackCard> {
           context,
           'AI pack installed — ready offline. AI အကုန် သုံးလို့ရပြီ။',
         );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyModelInstallError(e));
+    } finally {
+      if (mounted) setState(() => _installing = false);
+      await _refresh();
+    }
+  }
+
+  Future<void> _checkModelUpdates() async {
+    setState(() {
+      _checkingUpdates = true;
+      _error = null;
+    });
+    try {
+      final stale = await _models.modelsNeedingUpdate();
+      if (mounted) setState(() => _staleModels = stale);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyModelInstallError(e));
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
+    }
+  }
+
+  Future<void> _updateStaleModels() async {
+    final stale = _staleModels ?? const <String>[];
+    setState(() {
+      _installing = true;
+      _error = null;
+    });
+    try {
+      for (final id in stale) {
+        await _models.updateModel(id);
+      }
+      if (mounted) {
+        setState(() => _staleModels = const []);
+        showMmSnack(context, 'Models updated · model အသစ် ရပြီ');
       }
     } catch (e) {
       if (mounted) setState(() => _error = friendlyModelInstallError(e));
@@ -146,6 +185,39 @@ class _AiPackCardState extends State<AiPackCard> {
                 overflow: TextOverflow.ellipsis,
               ),
               style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            if (_staleModels != null) ...[
+              const SizedBox(height: MmSpace.md),
+              MmStatusBanner(
+                message: _staleModels!.isEmpty
+                    ? 'Models up to date · model အကုန် အသစ်ဆုံး'
+                    : 'Model update available: '
+                          '${_staleModels!.map(_nameOf).join(', ')}',
+                kind: _staleModels!.isEmpty
+                    ? MmStatusKind.success
+                    : MmStatusKind.info,
+              ),
+            ],
+            const SizedBox(height: MmSpace.sm),
+            OutlinedButton.icon(
+              onPressed: _checking || _installing || _checkingUpdates
+                  ? null
+                  : (_staleModels != null && _staleModels!.isNotEmpty
+                        ? _updateStaleModels
+                        : _checkModelUpdates),
+              icon: const Icon(Icons.update_outlined),
+              label: Text(
+                _checkingUpdates
+                    ? 'Checking models… စစ်နေသည်'
+                    : (_staleModels != null && _staleModels!.isNotEmpty
+                          ? 'Update models · model အသစ် download'
+                          : 'Check model updates · model update စစ်'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
               ),
             ),

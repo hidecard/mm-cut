@@ -4,7 +4,7 @@
 /// from the editor into the library.
 library;
 
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 
@@ -20,6 +20,7 @@ import '../core/onboarding.dart';
 import '../core/project_templates.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
+import '../core/update_check.dart';
 import 'design_system.dart';
 import 'diagnostics_screen.dart';
 import 'editor_screen.dart';
@@ -45,6 +46,7 @@ class HomeScreen extends StatefulWidget {
     this.musicLoopWriter,
     this.onboardingStore,
     this.modelManager,
+    this.updateChecker,
   });
 
   final ProjectLibraryStore library;
@@ -64,6 +66,9 @@ class HomeScreen extends StatefulWidget {
   /// Injectable for tests; AI pack card creates its own otherwise.
   final LocalModelManager? modelManager;
 
+  /// App update check; null disables (tests). Fail-silent.
+  final UpdateChecker? updateChecker;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -75,6 +80,9 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ClipThumbnailProvider _thumbs =
       widget.thumbnailProvider ?? createDefaultThumbnailProvider();
   final Map<String, Future<Uint8List?>> _thumbCache = {};
+  UpdateInfo? _update;
+  bool _updateDismissed = false;
+  bool? _updateCheckEnabled;
   String _query = '';
   String _sort = 'newest'; // newest | name | duration
 
@@ -101,6 +109,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _reload();
+    final checker = widget.updateChecker;
+    if (checker != null) {
+      checker.settings.isEnabled().then((v) {
+        if (mounted) setState(() => _updateCheckEnabled = v);
+      });
+      checker.check().then((info) {
+        if (mounted && info != null) setState(() => _update = info);
+      });
+    }
     final store = widget.onboardingStore;
     if (store != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -394,6 +411,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_update != null && !_updateDismissed) ...[
+                          _updateBanner(_update!),
+                          const SizedBox(height: MmSpace.md),
+                        ],
                         FilledButton.icon(
                           onPressed: _creating ? null : () => _newProject(),
                           icon: const Icon(Icons.add, size: 22),
@@ -425,6 +446,30 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                         const SizedBox(height: 16),
                         AiPackCard(modelManager: widget.modelManager),
+                        if (widget.updateChecker != null &&
+                            _updateCheckEnabled != null)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text(
+                              'Check for updates · update စစ်ရန်',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                            subtitle: const Text(
+                              'Mm Cut $appVersion · GitHub latest release',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                            value: _updateCheckEnabled!,
+                            onChanged: (v) async {
+                              setState(() => _updateCheckEnabled = v);
+                              await widget.updateChecker!.settings.setEnabled(
+                                v,
+                              );
+                              if (!v && mounted) {
+                                setState(() => _update = null);
+                              }
+                            },
+                          ),
                         const SizedBox(height: MmSpace.xl),
                         const MmSectionHeader(
                           icon: Icons.dashboard_customize_outlined,
@@ -535,6 +580,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _updateBanner(UpdateInfo info) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(MmSpace.md),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: MmRadius.card,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.system_update_outlined, color: scheme.onPrimaryContainer),
+          const SizedBox(width: MmSpace.sm),
+          Expanded(
+            child: Text(
+              'Update ${info.tag} available · အသစ် ရပြီ'
+              '${info.assetName == null ? '' : '\n${info.assetName}'}',
+              style: TextStyle(color: scheme.onPrimaryContainer),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: info.downloadUrl));
+              if (mounted) {
+                _snack('Download link copied · link ကူးပြီးပြီ');
+              }
+            },
+            child: const Text('Copy link'),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            onPressed: () => setState(() => _updateDismissed = true),
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
     );
   }
 

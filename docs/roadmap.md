@@ -89,7 +89,9 @@ possible); AI panels never fake a result.
 - [x] Verify `ort` TTS inference + bundle ONNX TTS sidecar
 - [x] AI voice speed (0.5–2.0x) + pitch (-6..+6 st) sliders (v0.2.5,
       FFmpeg atempo/asetrate core filters, honest fallback)
-- [ ] In-app synthesis on a real device; English voices
+- [x] English voice: Piper LJ Speech (public domain) + CMUdict
+  phonemization in the Rust runner, no espeak-ng (v0.2.6)
+- [ ] In-app synthesis on a real device
 
 ## Stage 6 — Editor depth
 

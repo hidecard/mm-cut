@@ -30,6 +30,7 @@ stage 2/3/4/5 before shipping. The in-app catalog mirrors this table
 | Background remove | MediaPipe selfie segmenter | ~1 MB | Apache-2.0 | Real-time preview |
 | Background remove | MODNet portrait matting | ~13 MB | Apache-2.0 | Soft edges/hair for export |
 | AI voice (Burmese) | Nara Mini v1 (Kokoro-based, 4 voices, per-voice ONNX packages) | ~173 MB each | Apache-2.0 | **All 4 voices pinned** (below) |
+| AI voice (English) | Piper `en_US-ljspeech-medium` + CMUdict | ~64 MB + 3.6 MB | Public domain dataset / BSD-2-Clause dict | **Pinned v0.2.6** (SHA-256 in catalog; own CMUdict phonemizer, no espeak-ng GPL) |
 | AI voice (Burmese) | Piper Burmese voice | — | — | No official Burmese Piper voice found (checked 2026-12-15); community checkpoint is CC BY-SA + unintelligible, not used |
 | AI voice (Burmese) | Meta MMS-TTS `mms-tts-mya` | ~57 MB | **CC BY-NC 4.0** | **Non-commercial**: personal testing only, never the default in a public/commercial build |
 

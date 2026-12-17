@@ -315,7 +315,10 @@ jobs:
       - name: Install Linux desktop deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev unzip
+          # media_kit_video linux plugin pkg-config-links system mpv+epoxy
+          # (media_kit_libs_linux bundles no libmpv): libmpv-dev + libepoxy-dev
+          # are required or CMake fails on PkgConfig::mpv (v0.2.8 CI).
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev libepoxy-dev unzip
       # Cargokit compiles rust_core during the platform build; it needs
       # a Rust toolchain (rustup) on PATH. Android targets are added by
       # cargokit's build tool via rustup.
@@ -405,7 +408,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Installed-Size: ${INSTALLED_KB}
-          Depends: libgtk-3-0, libglib2.0-0, liblzma5, libstdc++6, libc6
+          Depends: libgtk-3-0, libglib2.0-0, liblzma5, libstdc++6, libc6, libmpv2 | libmpv1, libepoxy0
           Maintainer: Arkar Yan <hidecard@users.noreply.github.com>
           Homepage: https://github.com/hidecard/mm-cut
           Description: Mm Cut - free cross-platform video editor
@@ -420,7 +423,7 @@ jobs:
       # AppImage: same bundle (incl. sidecars) in an AppDir.
       # appimagetool pinned + SHA-256 verified; extracted first
       # because CI runners have no FUSE. Host still needs GTK 3
-      # (same runtime deps as the .deb) — not fully standalone.
+      # + libmpv (same runtime deps as the .deb) — not fully standalone.
       - name: Build Linux AppImage
         run: |
           set -euo pipefail

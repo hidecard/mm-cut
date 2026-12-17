@@ -27,11 +27,11 @@ possible); AI panels never fake a result.
       executor ready, timeline UI wiring remains
 - [x] Timeline thumbnails + waveform UI (real FFmpeg frame/waveform
       when located, honest placeholder otherwise)
-- [ ] Photo/audio import
+- [x] Photo/audio import (photo clips v0.1.17, music/voice tracks v0.1.23)
 - [x] FFmpeg export execution with real progress + cancellation (native;
       uses installed FFmpeg — bundled binary waits on the LGPL/GPL
       licensing choice in docs/building.md; web honestly unavailable)
-- [ ] Project save/load (JSON), undo/redo
+- [x] Project save/load (JSON), undo/redo (v0.1.16; library v0.1.36)
 - [x] Model manager core: download-once state machine, SHA-256 verify
       (pure Dart + pure Rust, known-answer tested), cache layout, delete,
       progress + failure reporting; AI panels show real manager state
@@ -49,8 +49,8 @@ possible); AI panels never fake a result.
       pinned whisper.cpp v1.9.6 sidecar for Windows/Linux/macOS on
       release tags (first tag run to prove; Android jniLibs route
       deferred — docs/sidecars.md)
-- [ ] Bundle whisper sidecar into desktop app packages + verify
-      in-app transcription on a real device
+- [x] Bundle whisper sidecar into desktop/Android packages
+- [ ] Verify in-app transcription on a real device (phone test owed)
 - [ ] Whisper / sherpa-onnx inference in the Rust core
 - [ ] Burmese + English, word-level timing, editable cues, caption styles
 - [ ] Model choice: base (fast) vs small (better Burmese); honest accuracy
@@ -71,8 +71,8 @@ possible); AI panels never fake a result.
       PNG frames -> 320x320 reference preprocessing -> fused mask ->
       grayscale matte PNGs) + CI `build-onnx-runner` job attaching
       `mm-cut-onnx-<os>-<tag>.zip` on release tags
-- [ ] Smoke-verify matting end-to-end (mask stats + FFmpeg composite)
-      and first CI ort build; then in-app removal on a real device
+- [x] Smoke-verify matting end-to-end + CI ort build
+- [ ] In-app removal on a real device (phone test owed)
 - [ ] MediaPipe selfie segmentation for live preview
 - [ ] ONNX matting (e.g. MODNet) for quality export
 - [ ] Replace with color / image / blur; edge feathering
@@ -86,8 +86,8 @@ possible); AI panels never fake a result.
 - [x] Text normalization (Burmese punctuation/digits), TTS runner
       abstraction, voice-WAV → timeline clip plan, gated UI panel;
       synthesis smoke test not run (no ONNX TTS runner in dev VM)
-- [ ] Verify `ort` TTS inference + bundle ONNX TTS sidecar + in-app
-      synthesis; speed/pitch controls; English voices
+- [x] Verify `ort` TTS inference + bundle ONNX TTS sidecar
+- [ ] In-app synthesis on a real device; speed/pitch; English voices
 
 ## Stage 6 — Editor depth
 
@@ -158,6 +158,7 @@ possible); AI panels never fake a result.
 
 ## Stage 7 — Platform releases
 
-- [ ] Android (APK/AAB), Windows installer, Linux AppImage/tarball
-- [ ] macOS + iOS (signing/notarization), web lite
-- [ ] GitHub Releases with SHA256SUMS for every artifact
+- [x] Android APK, Windows installer, Linux DEB/tarball (AAB/AppImage pending)
+- [x] macOS DMG + web zip in releases
+- [ ] iOS, signing/notarization (owner keystore/certificates)
+- [x] GitHub Releases with SHA256SUMS for every artifact

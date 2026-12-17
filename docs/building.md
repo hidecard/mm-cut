@@ -82,8 +82,9 @@ Release assets per tag (all covered by `SHA256SUMS`):
 - **FFmpeg licensing / bundling decision (v0.1.21):** FFmpeg is
   LGPL-2.1+; builds with GPL components (libx264/libx265) make the
   combined binary GPL. Decision: bundle the **BtbN LGPL static**
-  build (`ffmpeg-master-latest-{win64,linux64}-lgpl`, from
-  BtbN/FFmpeg-Builds `latest` release) into Windows/Linux packages
+  build (pinned `ffmpeg-n8.1.3-1018-g945159fc5b-{win64,linux64}-lgpl-8.1`,
+  BtbN/FFmpeg-Builds release `autobuild-2026-11-30-12-45`) into
+  Windows/Linux packages
   under `sidecars/` with its `LICENSE.txt` as
   `ffmpeg-LICENSE.txt`. LGPL obligations: ship the license, do not
   restrict replacing the binary (it is a separate file the user can
@@ -99,8 +100,11 @@ Release assets per tag (all covered by `SHA256SUMS`):
   build is chosen/built. **Android:** no LGPL static FFmpeg chosen
   (FFmpegKit discontinued 2025-01-06); export on Android waits on
   that choice — whisper/ONNX sidecars bundle via jniLibs (below).
-  Floating `latest` is a deliberate trade-off (daily autobuilds,
-  old releases pruned); pin + checksum before a store release.
+  Pinned since v0.2.2 (no floating `latest`): the month-end
+  autobuild tag is kept upstream for two years (daily builds only
+  14 days), and CI verifies each archive against that release's
+  `checksums.sha256` before packaging. Bump tag + version together
+  in `.github/workflows/build.yml` (`FFMPEG_BTBN_*`).
 - **Android sidecars:** whisper-cli + ONNX runners cross-build in CI
   (NDK / aarch64-linux-android) as jniLibs `lib*.so`
   (`libwhisper_cli.so`, `libmm_cut_matting.so`, `libmm_cut_tts.so`),

@@ -4,6 +4,15 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.7] — 2026-12-17
+
+- CI test fix only: model catalog test now pins Piper LJ Speech +
+  config + CMUdict (exact size/SHA-256) instead of counting them as
+  unpinned, and the grouped-toolbar test expects the renamed
+  "AI voice (Burmese + English)" panel header. The v0.2.6 release
+  attached no APK/assets because those two tests failed in CI;
+  v0.2.7 carries the full English-voice feature.
+
 ## [0.2.6] — 2026-12-17
 
 ### Added

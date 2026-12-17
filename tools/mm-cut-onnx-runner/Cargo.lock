@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "mm-cut-onnx-runner"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "ort",
  "png",

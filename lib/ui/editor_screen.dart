@@ -155,7 +155,7 @@ class EditorScreen extends StatefulWidget {
 
   /// Injectable for tests; defaults to the platform decoder
   /// (Android/iOS/macOS) with honest thumbnail fallback where
-  /// decoded playback is unavailable (Windows/Linux/web).
+  /// decoded playback is unavailable (web / decoder failure).
   final PreviewPlayerFactory? previewPlayerFactory;
 
   /// Injectable for tests; defaults to generating the procedural

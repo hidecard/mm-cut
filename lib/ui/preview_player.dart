@@ -6,11 +6,10 @@ import '../core/models.dart';
 /// timeline playhead.
 ///
 /// Honest scope: playback uses the platform decoder through
-/// `video_player` (Android / iOS / macOS). Windows and Linux have no
-/// official `video_player` implementation and web cannot open local
-/// file paths, so [open] fails there and the editor falls back to
-/// the real FFmpeg thumbnail preview with the reason shown — never
-/// a faked frame. Reverse and freeze-frame clips also fall back:
+/// `video_player` (Android / iOS / macOS) and `media_kit`/libmpv
+/// (Windows / Linux, v0.2.8). Web cannot open local file paths, so
+/// [open] fails there and the editor falls back to the real FFmpeg
+/// thumbnail preview with the reason shown — never a faked frame. Reverse and freeze-frame clips also fall back:
 /// a forward decoder cannot play them backwards/frozen, and the
 /// export render remains the reference for those.
 abstract class PreviewPlayerController {
@@ -88,3 +87,16 @@ bool previewNeedsSeek({
   final tolerance = playing ? 0.35 : 0.08;
   return (expectedSeconds - actualSeconds).abs() > tolerance;
 }
+
+/// Which decoder backs preview playback on a platform.
+enum PreviewPlayerKind { videoPlayer, mediaKit }
+
+/// Windows/Linux have no official `video_player` implementation,
+/// so they use media_kit (libmpv); Android/iOS/macOS keep the
+/// platform decoder. Pure so the routing is unit-testable.
+PreviewPlayerKind previewPlayerKind({
+  required bool isWindows,
+  required bool isLinux,
+}) => (isWindows || isLinux)
+    ? PreviewPlayerKind.mediaKit
+    : PreviewPlayerKind.videoPlayer;

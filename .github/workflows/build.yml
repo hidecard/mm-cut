@@ -142,10 +142,19 @@ jobs:
           MM_CUT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MM_CUT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MM_CUT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # App Bundle for Play Store upload. Same signing as the APK:
+      # debug-signed (not store-ready) until the keystore secret is set.
+      - run: flutter build appbundle --release --target-platform android-arm64
+        env:
+          MM_CUT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MM_CUT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MM_CUT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
@@ -400,12 +409,53 @@ jobs:
           chmod -R a+rX "$PKG/usr"
           dpkg-deb --build --root-owner-group "$PKG" mm-cut-linux.deb
           dpkg-deb --info mm-cut-linux.deb
+      # AppImage: same bundle (incl. sidecars) in an AppDir.
+      # appimagetool pinned + SHA-256 verified; extracted first
+      # because CI runners have no FUSE. Host still needs GTK 3
+      # (same runtime deps as the .deb) — not fully standalone.
+      - name: Build Linux AppImage
+        run: |
+          set -euo pipefail
+          APPIMAGETOOL_VERSION=1.9.1
+          APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          curl -fL --retry 6 --retry-delay 15 --retry-all-errors \
+            -o appimagetool-x86_64.AppImage \
+            "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
+          echo "${APPIMAGETOOL_SHA256}  appimagetool-x86_64.AppImage" | sha256sum -c -
+          chmod +x appimagetool-x86_64.AppImage
+          ./appimagetool-x86_64.AppImage --appimage-extract >/dev/null
+          APPDIR="MmCut.AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/lib/mm-cut"
+          cp -a build/linux/x64/release/bundle/. "$APPDIR/usr/lib/mm-cut/"
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/lib/mm-cut/mm_cut" "$@"
+          EOF
+          chmod 755 "$APPDIR/AppRun"
+          cat > "$APPDIR/mm-cut.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=Mm Cut
+          Comment=Free cross-platform video editor (Flutter + Rust)
+          Exec=mm-cut %U
+          Icon=mm-cut
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Video;Editor;
+          EOF
+          cp macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png \
+            "$APPDIR/mm-cut.png"
+          ARCH=x86_64 ./squashfs-root/AppRun --no-appstream \
+            "$APPDIR" mm-cut-linux-x86_64.AppImage
+          ls -lh mm-cut-linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-linux
           path: |
             mm-cut-linux.tar.gz
             mm-cut-linux.deb
+            mm-cut-linux-x86_64.AppImage
           if-no-files-found: error
           retention-days: 30
 
@@ -768,10 +818,12 @@ jobs:
           ls -la
           [ -f mm-cut-web.zip ] && mv mm-cut-web.zip "mm-cut-web-${TAG}.zip"
           [ -f app-release.apk ] && mv app-release.apk "mm-cut-android-${TAG}.apk"
+          [ -f app-release.aab ] && mv app-release.aab "mm-cut-android-${TAG}.aab"
           [ -f mm-cut-windows.zip ] && mv mm-cut-windows.zip "mm-cut-windows-${TAG}.zip"
           [ -f mm-cut-windows-setup.exe ] && mv mm-cut-windows-setup.exe "mm-cut-windows-${TAG}-setup.exe"
           [ -f mm-cut-linux.tar.gz ] && mv mm-cut-linux.tar.gz "mm-cut-linux-${TAG}.tar.gz"
           [ -f mm-cut-linux.deb ] && mv mm-cut-linux.deb "mm-cut-linux-${TAG}.deb"
+          [ -f mm-cut-linux-x86_64.AppImage ] && mv mm-cut-linux-x86_64.AppImage "mm-cut-linux-${TAG}-x86_64.AppImage"
           [ -f mm-cut-macos.zip ] && mv mm-cut-macos.zip "mm-cut-macos-${TAG}.zip"
           [ -f mm-cut-macos.dmg ] && mv mm-cut-macos.dmg "mm-cut-macos-${TAG}.dmg"
           for os in windows linux macos; do

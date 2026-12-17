@@ -51,10 +51,10 @@ Release assets per tag (all covered by `SHA256SUMS`):
 
 | Platform | Assets |
 | --- | --- |
-| Android | `mm-cut-android-<tag>.apk` (arm64-v8a; bundles whisper/ONNX sidecars + LGPL FFmpeg 7.1.1 as jniLibs `libffmpeg.so`/`libffprobe.so`, native mpeg4/aac, no drawtext/subtitles) |
+| Android | `mm-cut-android-<tag>.apk` (arm64-v8a; bundles whisper/ONNX sidecars + LGPL FFmpeg 7.1.1 as jniLibs `libffmpeg.so`/`libffprobe.so`, native mpeg4/aac, no drawtext/subtitles), `mm-cut-android-<tag>.aab` (Play Store bundle; debug-signed until keystore secret set) |
 | Windows | `mm-cut-windows-<tag>-setup.exe` (Inno Setup installer), `mm-cut-windows-<tag>.zip` (portable: `mm_cut.exe` + DLLs + `data/` — the exe alone will not run) |
 | macOS | `mm-cut-macos-<tag>.dmg` (app + Applications symlink, unsigned), `mm-cut-macos-<tag>.zip` |
-| Linux | `mm-cut-linux-<tag>.deb` (bundle in `/usr/lib/mm-cut`, `mm-cut` wrapper in `/usr/bin`, desktop entry; Depends: libgtk-3-0, libglib2.0-0, liblzma5), `mm-cut-linux-<tag>.tar.gz` |
+| Linux | `mm-cut-linux-<tag>.deb` (bundle in `/usr/lib/mm-cut`, `mm-cut` wrapper in `/usr/bin`, desktop entry; Depends: libgtk-3-0, libglib2.0-0, liblzma5), `mm-cut-linux-<tag>.tar.gz`, `mm-cut-linux-<tag>-x86_64.AppImage` (appimagetool 1.9.1 pinned + SHA-256 verified; host GTK 3 still required) |
 | Web | `mm-cut-web-<tag>.zip` |
 | Sidecars | `mm-cut-sidecars-<os>-<tag>.zip`, `mm-cut-onnx-<os>-<tag>.zip` |
 

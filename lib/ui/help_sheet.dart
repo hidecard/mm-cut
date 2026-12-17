@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'design_system.dart';
+
 const helpSteps = <(IconData, String, String)>[
   (
     Icons.add_circle_outline,
@@ -50,7 +52,12 @@ Future<void> showHelpSheet(BuildContext context) {
         ),
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+            MmSpace.xl,
+            MmSpace.xs,
+            MmSpace.xl,
+            MmSpace.xl,
+          ),
           children: [
             Text(
               'Mm Cut သုံးနည်း · How to use',
@@ -65,7 +72,7 @@ Future<void> showHelpSheet(BuildContext context) {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: MmSpace.lg),
             for (final (icon, title, body) in helpSteps) ...[
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,7 +88,7 @@ Future<void> showHelpSheet(BuildContext context) {
                       color: Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: MmSpace.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,7 +107,7 @@ Future<void> showHelpSheet(BuildContext context) {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: MmSpace.lg),
             ],
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),

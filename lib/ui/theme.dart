@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Mm Cut editor theme (v0.1.29 UI polish).
-///
+import 'design_system.dart';
+
+/// Mm Cut theme on the v0.2.0 design system (design_system.dart):
+/// spacing 4/8/12/16/24, radius 8/12/16/20, type scale, >=48px
+/// touch targets, AA-contrast text colors in light and dark.
 /// Dark is the default professional editor look (near-black stage,
-/// teal accent, CapCut-like); light remains fully supported via the
-/// top-bar toggle. Consistent 12–16 radius, 44px touch targets.
+/// teal accent, CapCut-like); light via the top-bar toggle.
 abstract final class MmCutTheme {
   static const accent = Color(0xFF2DD4BF);
   static const accentDeep = Color(0xFF0E7C66);
@@ -53,15 +55,22 @@ abstract final class MmCutTheme {
           seedColor: accentDeep,
           brightness: Brightness.light,
         ).copyWith(
+          // Explicit AA text colors (seed variants were too pale):
+          // primary #0E7C66 on white ~4.9:1, variant #3F4C57 ~8:1.
+          primary: accentDeep,
+          onPrimary: Colors.white,
+          onSurface: const Color(0xFF141B21),
+          onSurfaceVariant: const Color(0xFF3F4C57),
+          error: const Color(0xFFB3261E),
           surface: const Color(0xFFF7F9FA),
           surfaceContainerLow: const Color(0xFFEFF4F3),
-          surfaceContainer: const Color(0xFFE7EFEc),
+          surfaceContainer: const Color(0xFFE7EFEC),
         );
     return _base(scheme);
   }
 
   static ThemeData _base(ColorScheme scheme) {
-    final radius = BorderRadius.circular(12);
+    final radius = MmRadius.control;
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
@@ -70,13 +79,41 @@ abstract final class MmCutTheme {
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: VisualDensity.standard,
       textTheme: const TextTheme(
-        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-        bodyMedium: TextStyle(fontSize: 14, height: 1.35),
-        bodySmall: TextStyle(fontSize: 12.5, height: 1.35),
-        labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        displaySmall: TextStyle(
+          fontSize: MmType.display,
+          fontWeight: FontWeight.w800,
+          height: 1.2,
+        ),
+        titleLarge: TextStyle(
+          fontSize: MmType.title,
+          fontWeight: FontWeight.w700,
+          height: 1.25,
+        ),
+        titleMedium: TextStyle(
+          fontSize: MmType.subtitle,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+        titleSmall: TextStyle(
+          fontSize: MmType.body,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+        bodyLarge: TextStyle(fontSize: 15, height: 1.4),
+        bodyMedium: TextStyle(fontSize: MmType.body, height: 1.4),
+        bodySmall: TextStyle(fontSize: MmType.caption, height: 1.4),
+        labelLarge: TextStyle(
+          fontSize: MmType.body,
+          fontWeight: FontWeight.w700,
+        ),
+        labelMedium: TextStyle(
+          fontSize: MmType.caption,
+          fontWeight: FontWeight.w600,
+        ),
+        labelSmall: TextStyle(
+          fontSize: MmType.label,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surfaceContainerLow,
@@ -88,13 +125,13 @@ abstract final class MmCutTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
-          minimumSize: const Size(44, 44),
+          minimumSize: const Size(MmSpace.touch, MmSpace.touch),
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(44, 44),
+          minimumSize: const Size(MmSpace.touch, MmSpace.touch),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: radius),
           textStyle: const TextStyle(
@@ -106,28 +143,42 @@ abstract final class MmCutTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 44),
+          minimumSize: const Size(MmSpace.touch, MmSpace.touch),
           shape: RoundedRectangleBorder(borderRadius: radius),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(MmSpace.touch, MmSpace.touch),
+        ),
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         side: BorderSide(color: scheme.outlineVariant),
+        backgroundColor: scheme.surfaceContainer,
+        selectedColor: scheme.primaryContainer,
+        checkmarkColor: scheme.onPrimaryContainer,
+        disabledColor: scheme.surfaceContainerHighest,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        labelStyle: const TextStyle(
+        labelStyle: TextStyle(
           fontFamily: 'Roboto',
           fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           fontWeight: FontWeight.w600,
           fontSize: 13,
+          color: scheme.onSurface,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+          color: scheme.onPrimaryContainer,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         indicatorColor: scheme.primaryContainer,
-        height: 68,
+        height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: 'Roboto',
@@ -197,11 +248,87 @@ abstract final class MmCutTheme {
         color: scheme.surfaceContainerLow,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: MmRadius.card,
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(
+          color: scheme.onInverseSurface,
+          fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
+          fontSize: MmType.body,
+          height: 1.35,
+        ),
+        closeIconColor: scheme.onInverseSurface,
+        shape: RoundedRectangleBorder(borderRadius: MmRadius.control),
+        insetPadding: const EdgeInsets.fromLTRB(
+          MmSpace.lg,
+          0,
+          MmSpace.lg,
+          MmSpace.md,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: MmRadius.card),
+        titleTextStyle: TextStyle(
+          color: scheme.onSurface,
+          fontSize: MmType.subtitle,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: MmRadius.sheet),
+        showDragHandle: true,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.primary,
+        linearTrackColor: scheme.surfaceContainerHighest,
+        circularTrackColor: scheme.surfaceContainerHighest,
+      ),
+      listTileTheme: ListTileThemeData(
+        minTileHeight: 52,
+        contentPadding: const EdgeInsets.symmetric(horizontal: MmSpace.lg),
+        titleTextStyle: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
+        ),
+        subtitleTextStyle: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: MmType.caption,
+          height: 1.35,
+          fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: MmRadius.control),
+          ),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surfaceContainer,
+        shape: RoundedRectangleBorder(borderRadius: MmRadius.control),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(MmSpace.touch, MmSpace.touch),
+          shape: RoundedRectangleBorder(borderRadius: MmRadius.control),
+        ),
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,

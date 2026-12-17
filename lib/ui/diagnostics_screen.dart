@@ -8,6 +8,7 @@ import '../core/diagnostics.dart';
 import '../core/diagnostics_factory.dart';
 import '../core/model_manager.dart';
 import '../core/model_manager_factory.dart';
+import 'design_system.dart';
 
 /// One-tap install of the recommended AI pack with sequential
 /// progress. Already-installed models are skipped.
@@ -61,14 +62,9 @@ class _AiPackCardState extends State<AiPackCard> {
         },
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'AI pack installed — ready offline. '
-              'AI အကုန် သုံးလို့ရပြီ။',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
+        showMmSnack(
+          context,
+          'AI pack installed — ready offline. AI အကုန် သုံးလို့ရပြီ။',
         );
       }
     } catch (e) {
@@ -94,7 +90,7 @@ class _AiPackCardState extends State<AiPackCard> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(MmSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -120,21 +116,17 @@ class _AiPackCardState extends State<AiPackCard> {
               ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
             if (_installing && _progress != null) ...[
-              const SizedBox(height: 12),
-              LinearProgressIndicator(value: _progress!.fraction),
-              const SizedBox(height: 6),
-              Text(
-                '${_progress!.index + 1}/${_progress!.total} '
-                '${_nameOf(_progress!.modelId)} · '
-                '${(_progress!.fraction * 100).round()}%',
-                style: Theme.of(context).textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              const SizedBox(height: MmSpace.md),
+              MmProgressRow(
+                label:
+                    '${_progress!.index + 1}/${_progress!.total} '
+                    '${_nameOf(_progress!.modelId)}',
+                fraction: _progress!.fraction,
               ),
             ],
             if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: TextStyle(color: scheme.error)),
+              const SizedBox(height: MmSpace.md),
+              MmStatusBanner(message: _error!, kind: MmStatusKind.error),
             ],
             const SizedBox(height: 12),
             FilledButton.icon(
@@ -204,14 +196,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     if (report == null) return;
     await Clipboard.setData(ClipboardData(text: report.toText()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Report copied — paste it in your bug report. '
-          'ကူးပြီးပါပြီ။',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
+    showMmSnack(
+      context,
+      'Report copied — paste it in your bug report. ကူးပြီးပါပြီ။',
     );
   }
 
@@ -231,29 +218,33 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          MmSpace.gutter(MediaQuery.sizeOf(context).width),
+          MmSpace.lg,
+          MmSpace.gutter(MediaQuery.sizeOf(context).width),
+          MmSpace.xxl,
+        ),
         children: [
           AiPackCard(modelManager: _models),
           const SizedBox(height: 16),
           if (_running)
             const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.all(MmSpace.xxl),
+              child: Column(
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: MmSpace.md),
+                  Text('Checking sidecars… စစ်နေသည်'),
+                ],
+              ),
             )
           else if (report != null) ...[
-            Text(
-              'OK ${report.okCount} · FAIL ${report.failCount} · '
-              'total ${report.checks.length}',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'FAIL ရှိရင် Copy report နှိပ်ပြီး ပို့ပေးပါ။',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            MmSectionHeader(
+              icon: Icons.health_and_safety_outlined,
+              title:
+                  'OK ${report.okCount} · FAIL ${report.failCount} · '
+                  'total ${report.checks.length}',
+              subtitle: 'FAIL ရှိရင် Copy report နှိပ်ပြီး ပို့ပေးပါ။',
             ),
             const SizedBox(height: 12),
             for (final check in report.checks)
@@ -269,7 +260,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                     color: check.ok == null
                         ? scheme.onSurfaceVariant
                         : check.ok!
-                        ? Colors.green
+                        ? scheme.primary
                         : scheme.error,
                   ),
                   title: Text(

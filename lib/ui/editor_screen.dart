@@ -37,12 +37,21 @@ import '../core/voice_recorder_factory.dart';
 import '../core/temp_text_file.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
+import 'design_system.dart';
 import 'preview_frame.dart';
 import 'preview_player.dart';
 import 'preview_player_factory.dart';
 import 'theme.dart';
 
-enum EditorTool { edit, captions, autoCaption, aiRemove, aiVoice, export }
+enum EditorTool {
+  edit,
+  captions,
+  audio,
+  autoCaption,
+  aiRemove,
+  aiVoice,
+  export,
+}
 
 /// Test seam only: when a fake runner is injected into [EditorScreen],
 /// FFmpeg stages are treated as already-done so widget tests can drive
@@ -244,6 +253,8 @@ class _EditorScreenState extends State<EditorScreen> {
   AspectPreset _aspect = AspectPreset.vertical;
   EditorTool _tool = EditorTool.edit;
   bool _panelOpen = true;
+  EditorTool _aiTool = EditorTool.autoCaption;
+  double _timelineZoom = 1;
   int _exportHeight = 1920;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
@@ -1159,19 +1170,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message, maxLines: 4, overflow: TextOverflow.ellipsis),
-        behavior: SnackBarBehavior.floating,
-        // Inset so it floats clear of the panel content and the
-        // bottom tool bar instead of covering them.
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        duration: Duration(seconds: error ? 8 : 4),
-        showCloseIcon: true,
-      ),
-    );
+    showMmSnack(context, message, error: error);
   }
 
   @override
@@ -1373,54 +1372,80 @@ class _EditorScreenState extends State<EditorScreen> {
     if (tool == EditorTool.export) _refreshExportPlan();
   }
 
-  static const _toolDestinations = <(EditorTool, IconData, String)>[
-    (EditorTool.edit, Icons.tune, 'Edit'),
-    (EditorTool.captions, Icons.subtitles_outlined, 'Captions'),
-    (EditorTool.autoCaption, Icons.record_voice_over_outlined, 'Auto Caption'),
-    (EditorTool.aiRemove, Icons.auto_fix_high_outlined, 'AI Remove'),
-    (EditorTool.aiVoice, Icons.mic_outlined, 'AI Voice'),
-    (EditorTool.export, Icons.ios_share, 'Export'),
+  /// CapCut-style groups: Edit / Text / Audio / AI / Export.
+  /// AI opens a panel with Auto Cap / Remove / Voice sub-tabs.
+  static const _toolGroups = <(String, IconData, String, List<EditorTool>)>[
+    ('Edit', Icons.tune, 'Edit · ပြင်ဆင်ရန်', [EditorTool.edit]),
+    (
+      'Text',
+      Icons.subtitles_outlined,
+      'Text and captions · စာတန်းထိုး',
+      [EditorTool.captions],
+    ),
+    ('Audio', Icons.graphic_eq, 'Audio · အသံ', [EditorTool.audio]),
+    (
+      'AI',
+      Icons.auto_awesome_outlined,
+      'AI tools · AI ကိရိယာများ',
+      [EditorTool.autoCaption, EditorTool.aiRemove, EditorTool.aiVoice],
+    ),
+    ('Export', Icons.ios_share, 'Export · ထုတ်ယူရန်', [EditorTool.export]),
   ];
 
+  void _selectGroup(List<EditorTool> tools) {
+    _selectTool(tools.length == 1 ? tools.first : _aiTool);
+  }
+
   Widget _bottomToolBar() {
-    return NavigationBar(
-      selectedIndex: _toolDestinations.indexWhere((d) => d.$1 == _tool),
-      onDestinationSelected: (i) => _selectTool(_toolDestinations[i].$1),
-      destinations: [
-        for (final d in _toolDestinations)
-          NavigationDestination(
-            icon: Icon(d.$2),
-            selectedIcon: Icon(d.$2),
-            label: d.$3 == 'Auto Caption' ? 'Auto Cap' : d.$3,
-            tooltip: d.$3,
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
-      ],
+          padding: const EdgeInsets.symmetric(horizontal: MmSpace.sm),
+          child: Row(
+            children: [
+              for (final g in _toolGroups)
+                Expanded(
+                  child: MmToolButton(
+                    icon: g.$2,
+                    label: g.$1,
+                    semanticsLabel: g.$3,
+                    selected: g.$4.contains(_tool),
+                    onTap: () => _selectGroup(g.$4),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   Widget _sideRail() {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: IntrinsicHeight(
-            child: NavigationRail(
-              labelType: MediaQuery.sizeOf(context).height < 560
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: _toolDestinations.indexWhere((d) => d.$1 == _tool),
-              onDestinationSelected: (i) =>
-                  _selectTool(_toolDestinations[i].$1),
-              destinations: [
-                for (final d in _toolDestinations)
-                  NavigationRailDestination(
-                    icon: Tooltip(message: d.$3, child: Icon(d.$2)),
-                    selectedIcon: Icon(d.$2),
-                    label: Text(d.$3, textAlign: TextAlign.center),
-                  ),
-              ],
-            ),
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    final short = MediaQuery.sizeOf(context).height < 560;
+    return Container(
+      width: short ? 64 : 84,
+      color: scheme.surfaceContainerLow,
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            const SizedBox(height: MmSpace.sm),
+            for (final g in _toolGroups)
+              MmToolButton(
+                icon: g.$2,
+                label: short ? '' : g.$1,
+                semanticsLabel: g.$3,
+                selected: g.$4.contains(_tool),
+                onTap: () => _selectGroup(g.$4),
+              ),
+            const SizedBox(height: MmSpace.sm),
+          ],
         ),
       ),
     );
@@ -1669,7 +1694,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 const Icon(Icons.timeline, size: 18),
                 const SizedBox(width: 6),
               ],
-              Flexible(
+              Expanded(
                 child: Text(
                   'Timeline',
                   style: Theme.of(context).textTheme.titleSmall,
@@ -1734,7 +1759,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ],
                 child: Container(
-                  height: 40,
+                  height: 48,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color: scheme.primary,
@@ -1758,10 +1783,37 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ),
               ),
-              const Spacer(),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 44),
+                  minimumSize: const Size(40, 48),
+                  padding: EdgeInsets.zero,
+                ),
+                tooltip: 'Timeline zoom out',
+                onPressed: _timelineZoom <= 0.5
+                    ? null
+                    : () => setState(
+                        () =>
+                            _timelineZoom = (_timelineZoom / 1.4).clamp(0.5, 3),
+                      ),
+                icon: const Icon(Icons.zoom_out, size: 20),
+              ),
+              IconButton(
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(40, 48),
+                  padding: EdgeInsets.zero,
+                ),
+                tooltip: 'Timeline zoom in',
+                onPressed: _timelineZoom >= 3
+                    ? null
+                    : () => setState(
+                        () =>
+                            _timelineZoom = (_timelineZoom * 1.4).clamp(0.5, 3),
+                      ),
+                icon: const Icon(Icons.zoom_in, size: 20),
+              ),
+              IconButton(
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(40, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Split at playhead',
@@ -1771,7 +1823,7 @@ class _EditorScreenState extends State<EditorScreen> {
               if (MediaQuery.sizeOf(context).width >= 400)
                 IconButton(
                   style: IconButton.styleFrom(
-                    minimumSize: const Size(40, 44),
+                    minimumSize: const Size(40, 48),
                     padding: EdgeInsets.zero,
                   ),
                   tooltip: 'Move clip left',
@@ -1781,7 +1833,7 @@ class _EditorScreenState extends State<EditorScreen> {
               if (MediaQuery.sizeOf(context).width >= 400)
                 IconButton(
                   style: IconButton.styleFrom(
-                    minimumSize: const Size(40, 44),
+                    minimumSize: const Size(40, 48),
                     padding: EdgeInsets.zero,
                   ),
                   tooltip: 'Move clip right',
@@ -1790,7 +1842,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 44),
+                  minimumSize: const Size(40, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Delete selected clip',
@@ -1847,7 +1899,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   : (compact ? 56 : 64),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  const pxPerSecond = 14.0;
+                  final pxPerSecond = 14.0 * _timelineZoom;
                   const minClipWidth = 76.0;
                   final desired = [
                     for (final clip in _clips)
@@ -2162,9 +2214,10 @@ class _EditorScreenState extends State<EditorScreen> {
         'Trim, speed, filters, text & audio · ပြင်ဆင်ရန်',
       ),
       EditorTool.captions => (
-        'Subtitles',
+        'Text & captions',
         'Edit timing and text · စာတန်းထိုး ပြင်ရန်',
       ),
+      EditorTool.audio => ('Audio', 'Music, voiceover, beats · အသံ'),
       EditorTool.autoCaption => (
         'Auto captions (on-device)',
         'Whisper runs locally · အသံကနေ စာတန်းထိုး',
@@ -2179,13 +2232,49 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       EditorTool.export => ('Export video', 'No watermark, ever · ထုတ်ယူရန်'),
     };
+    final isAi = const [
+      EditorTool.autoCaption,
+      EditorTool.aiRemove,
+      EditorTool.aiVoice,
+    ].contains(_tool);
     return Container(
-      color: scheme.surfaceContainerLow,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: showClose ? MmRadius.sheet : null,
+        border: showClose
+            ? Border(top: BorderSide(color: scheme.outlineVariant))
+            : null,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (showClose)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) > 200) {
+                  setState(() => _panelOpen = false);
+                }
+              },
+              child: Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  margin: const EdgeInsets.only(top: MmSpace.sm),
+                  decoration: BoxDecoration(
+                    color: scheme.outline,
+                    borderRadius: BorderRadius.circular(MmRadius.pill),
+                  ),
+                ),
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+            padding: const EdgeInsets.fromLTRB(
+              MmSpace.lg,
+              MmSpace.sm,
+              MmSpace.sm,
+              MmSpace.sm,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2204,9 +2293,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         subtitle,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
-                          height: 1.6,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -2221,6 +2309,33 @@ class _EditorScreenState extends State<EditorScreen> {
               ],
             ),
           ),
+          if (isAi)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MmSpace.lg,
+                0,
+                MmSpace.lg,
+                MmSpace.sm,
+              ),
+              child: Wrap(
+                spacing: MmSpace.sm,
+                children: [
+                  for (final (tool, label) in const [
+                    (EditorTool.autoCaption, 'Auto Caption'),
+                    (EditorTool.aiRemove, 'AI Remove'),
+                    (EditorTool.aiVoice, 'AI Voice'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _tool == tool,
+                      onSelected: (_) {
+                        _aiTool = tool;
+                        _selectTool(tool);
+                      },
+                    ),
+                ],
+              ),
+            ),
           const Divider(height: 1),
           Expanded(
             child: SingleChildScrollView(
@@ -2228,6 +2343,7 @@ class _EditorScreenState extends State<EditorScreen> {
               child: switch (_tool) {
                 EditorTool.edit => _editPanel(),
                 EditorTool.captions => _captionsPanel(),
+                EditorTool.audio => _audioPanel(),
                 EditorTool.autoCaption => _aiPanel(AiJobKind.autoCaption),
                 EditorTool.aiRemove => _aiPanel(AiJobKind.backgroundRemove),
                 EditorTool.aiVoice => _aiPanel(AiJobKind.aiVoice),
@@ -2240,35 +2356,258 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _emptyState(IconData icon, String title, String hint) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 36, color: scheme.primary),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleSmall,
-            textAlign: TextAlign.center,
+  Widget _emptyState(IconData icon, String title, String hint) =>
+      MmEmptyState(icon: icon, title: title, hint: hint);
+
+  /// Audio tracks + bundled music, shared by Edit and Audio panels.
+  Widget _audioSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Text(
+          'Audio tracks (music / voice)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              key: const Key('voiceover-record'),
+              onPressed: _voiceRecorder.isAvailable || _recordingVoice
+                  ? _toggleVoiceover
+                  : null,
+              icon: Icon(
+                _recordingVoice ? Icons.stop_circle_outlined : Icons.mic,
+              ),
+              label: Text(
+                _recordingVoice
+                    ? 'Stop · ${_fmt(_recordElapsed)}s'
+                    : 'Record voiceover',
+              ),
+            ),
+            Text(
+              _recordingVoice
+                  ? 'Recording at ${_fmt(_recordStartPlayhead)}s…'
+                  : 'Adds a voice track at the playhead '
+                        '(${_fmt(_playhead)}s).',
+            ),
+          ],
+        ),
+        Text(
+          _voiceoverStatus ?? _voiceRecorder.statusLabel,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Auto-duck music under voice'),
+          subtitle: const Text(
+            'Export lowers music while voice tracks play '
+            '(sidechain) and under caption cues.',
           ),
-          const SizedBox(height: 4),
-          Text(
-            hint,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
+          value: _duckMusic,
+          onChanged: (v) {
+            setState(() => _duckMusic = v);
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        if (_audioTracks.isEmpty)
+          const Text('None — import music or voice to mix over clip audio.'),
+        for (var i = 0; i < _audioTracks.length; i++) ...[
+          Row(
+            children: [
+              Icon(
+                _audioTracks[i].kind == AudioTrackKind.voice
+                    ? Icons.mic_outlined
+                    : Icons.music_note_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${_audioTracks[i].kind.label}: ${_audioTracks[i].name}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove track',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () {
+                  setState(() => _audioTracks.removeAt(i));
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+            ],
           ),
+          Text(
+            'Volume ${(cleanVolume(_audioTracks[i].volume) * 100).round()}%'
+            ' · starts at ${_fmt(_audioTracks[i].startOffset)}s',
+          ),
+          Slider(
+            value: cleanVolume(_audioTracks[i].volume),
+            min: 0,
+            max: 2,
+            divisions: 20,
+            onChanged: (v) => setState(() => _audioTracks[i].volume = v),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          Slider(
+            value: _audioTracks[i].startOffset.clamp(0, _total + 10),
+            min: 0,
+            max: _total + 10,
+            onChanged: (v) => setState(() => _audioTracks[i].startOffset = v),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Loop to cover timeline'),
+            value: _audioTracks[i].loop,
+            onChanged: (v) {
+              setState(() => _audioTracks[i].loop = v);
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          if (_audioTracks[i].kind == AudioTrackKind.voice)
+            FutureBuilder(
+              future: _thumbs.waveformFor(
+                Clip(
+                  id: _audioTracks[i].id,
+                  name: _audioTracks[i].name,
+                  sourcePath: _audioTracks[i].sourcePath,
+                  sourceDuration: _audioTracks[i].sourceDuration ?? 1,
+                ),
+              ),
+              builder: (context, snapshot) {
+                final bytes = snapshot.data;
+                if (bytes == null) {
+                  return Text(
+                    _thumbs.isAvailable
+                        ? 'Waveform unavailable for this voice track.'
+                        : 'Waveform needs FFmpeg (bundled on Android).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
+                }
+                return Image.memory(
+                  bytes,
+                  height: 36,
+                  width: double.infinity,
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                );
+              },
+            ),
+          if (_audioTracks[i].kind == AudioTrackKind.music) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  key: Key('detect-beats-${_audioTracks[i].id}'),
+                  onPressed: _detectingBeats.contains(_audioTracks[i].id)
+                      ? null
+                      : () => _detectBeats(_audioTracks[i]),
+                  icon: const Icon(Icons.graphic_eq, size: 18),
+                  label: Text(
+                    _detectingBeats.contains(_audioTracks[i].id)
+                        ? 'Detecting…'
+                        : 'Detect beats',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: Key('snap-beat-${_audioTracks[i].id}'),
+                  onPressed: _audioTracks[i].beatMarkers.isEmpty
+                      ? null
+                      : () => _snapSplitToBeat(_audioTracks[i]),
+                  icon: const Icon(Icons.content_cut, size: 18),
+                  label: const Text('Snap split to beat'),
+                ),
+              ],
+            ),
+            Text(
+              _audioTracks[i].beatMarkers.isEmpty
+                  ? 'No beat markers yet. ${_beatAnalyzer.statusLabel}'
+                  : '${_audioTracks[i].beatMarkers.length} beat markers'
+                        ' · first at '
+                        '${_fmt(_audioTracks[i].beatMarkers.first)}s',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ],
-      ),
+        const SizedBox(height: 12),
+        Text(
+          'Bundled music (license-free loops)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const Text(
+          'Procedural synth loops generated on this device — no '
+          'download and no copyrighted audio, so exports can use '
+          'them freely. Simple synth, not studio recordings.',
+        ),
+        for (final loop in bundledLoops)
+          Row(
+            children: [
+              const Icon(Icons.library_music_outlined, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${loop.name} · ${loop.mood} · ${loop.bpm} BPM · '
+                  '${loop.durationSeconds.toStringAsFixed(0)}s loop',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: _importing ? null : () => _addBundledMusic(loop),
+                child: const Text('Add'),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _audioPanel() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const MmSectionHeader(
+          icon: Icons.graphic_eq,
+          title: 'Music & voice · အသံ',
+          subtitle:
+              'Record voiceover, add music, auto-duck and beat '
+              'markers. Export mixes everything.',
+        ),
+        const SizedBox(height: MmSpace.md),
+        _audioSection(),
+        const SizedBox(height: MmSpace.md),
+        Wrap(
+          spacing: MmSpace.sm,
+          runSpacing: MmSpace.sm,
+          children: [
+            FilledButton.icon(
+              onPressed: _importing ? null : _importMusic,
+              icon: const Icon(Icons.music_note_outlined),
+              label: const Text('Import music'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _importing ? null : _importVoice,
+              icon: const Icon(Icons.mic_outlined),
+              label: const Text('Import voice'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -2851,215 +3190,7 @@ class _EditorScreenState extends State<EditorScreen> {
             },
           ),
         if (!clip.isImage && !clip.isFrozen) _silenceCutSection(clip),
-        const SizedBox(height: 12),
-        Text(
-          'Audio tracks (music / voice)',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton.icon(
-              key: const Key('voiceover-record'),
-              onPressed: _voiceRecorder.isAvailable || _recordingVoice
-                  ? _toggleVoiceover
-                  : null,
-              icon: Icon(
-                _recordingVoice ? Icons.stop_circle_outlined : Icons.mic,
-              ),
-              label: Text(
-                _recordingVoice
-                    ? 'Stop · ${_fmt(_recordElapsed)}s'
-                    : 'Record voiceover',
-              ),
-            ),
-            Text(
-              _recordingVoice
-                  ? 'Recording at ${_fmt(_recordStartPlayhead)}s…'
-                  : 'Adds a voice track at the playhead '
-                        '(${_fmt(_playhead)}s).',
-            ),
-          ],
-        ),
-        Text(
-          _voiceoverStatus ?? _voiceRecorder.statusLabel,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Auto-duck music under voice'),
-          subtitle: const Text(
-            'Export lowers music while voice tracks play '
-            '(sidechain) and under caption cues.',
-          ),
-          value: _duckMusic,
-          onChanged: (v) {
-            setState(() => _duckMusic = v);
-            _recordHistory();
-            _refreshExportPlan();
-          },
-        ),
-        if (_audioTracks.isEmpty)
-          const Text('None — import music or voice to mix over clip audio.'),
-        for (var i = 0; i < _audioTracks.length; i++) ...[
-          Row(
-            children: [
-              Icon(
-                _audioTracks[i].kind == AudioTrackKind.voice
-                    ? Icons.mic_outlined
-                    : Icons.music_note_outlined,
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${_audioTracks[i].kind.label}: ${_audioTracks[i].name}',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Remove track',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () {
-                  setState(() => _audioTracks.removeAt(i));
-                  _recordHistory();
-                  _refreshExportPlan();
-                },
-              ),
-            ],
-          ),
-          Text(
-            'Volume ${(cleanVolume(_audioTracks[i].volume) * 100).round()}%'
-            ' · starts at ${_fmt(_audioTracks[i].startOffset)}s',
-          ),
-          Slider(
-            value: cleanVolume(_audioTracks[i].volume),
-            min: 0,
-            max: 2,
-            divisions: 20,
-            onChanged: (v) => setState(() => _audioTracks[i].volume = v),
-            onChangeEnd: (_) {
-              _recordHistory();
-              _refreshExportPlan();
-            },
-          ),
-          Slider(
-            value: _audioTracks[i].startOffset.clamp(0, _total + 10),
-            min: 0,
-            max: _total + 10,
-            onChanged: (v) => setState(() => _audioTracks[i].startOffset = v),
-            onChangeEnd: (_) {
-              _recordHistory();
-              _refreshExportPlan();
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Loop to cover timeline'),
-            value: _audioTracks[i].loop,
-            onChanged: (v) {
-              setState(() => _audioTracks[i].loop = v);
-              _recordHistory();
-              _refreshExportPlan();
-            },
-          ),
-          if (_audioTracks[i].kind == AudioTrackKind.voice)
-            FutureBuilder(
-              future: _thumbs.waveformFor(
-                Clip(
-                  id: _audioTracks[i].id,
-                  name: _audioTracks[i].name,
-                  sourcePath: _audioTracks[i].sourcePath,
-                  sourceDuration: _audioTracks[i].sourceDuration ?? 1,
-                ),
-              ),
-              builder: (context, snapshot) {
-                final bytes = snapshot.data;
-                if (bytes == null) {
-                  return Text(
-                    _thumbs.isAvailable
-                        ? 'Waveform unavailable for this voice track.'
-                        : 'Waveform needs FFmpeg (bundled on Android).',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  );
-                }
-                return Image.memory(
-                  bytes,
-                  height: 36,
-                  width: double.infinity,
-                  fit: BoxFit.fill,
-                  gaplessPlayback: true,
-                );
-              },
-            ),
-          if (_audioTracks[i].kind == AudioTrackKind.music) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                OutlinedButton.icon(
-                  key: Key('detect-beats-${_audioTracks[i].id}'),
-                  onPressed: _detectingBeats.contains(_audioTracks[i].id)
-                      ? null
-                      : () => _detectBeats(_audioTracks[i]),
-                  icon: const Icon(Icons.graphic_eq, size: 18),
-                  label: Text(
-                    _detectingBeats.contains(_audioTracks[i].id)
-                        ? 'Detecting…'
-                        : 'Detect beats',
-                  ),
-                ),
-                OutlinedButton.icon(
-                  key: Key('snap-beat-${_audioTracks[i].id}'),
-                  onPressed: _audioTracks[i].beatMarkers.isEmpty
-                      ? null
-                      : () => _snapSplitToBeat(_audioTracks[i]),
-                  icon: const Icon(Icons.content_cut, size: 18),
-                  label: const Text('Snap split to beat'),
-                ),
-              ],
-            ),
-            Text(
-              _audioTracks[i].beatMarkers.isEmpty
-                  ? 'No beat markers yet. ${_beatAnalyzer.statusLabel}'
-                  : '${_audioTracks[i].beatMarkers.length} beat markers'
-                        ' · first at '
-                        '${_fmt(_audioTracks[i].beatMarkers.first)}s',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ],
-        const SizedBox(height: 12),
-        Text(
-          'Bundled music (license-free loops)',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const Text(
-          'Procedural synth loops generated on this device — no '
-          'download and no copyrighted audio, so exports can use '
-          'them freely. Simple synth, not studio recordings.',
-        ),
-        for (final loop in bundledLoops)
-          Row(
-            children: [
-              const Icon(Icons.library_music_outlined, size: 18),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${loop.name} · ${loop.mood} · ${loop.bpm} BPM · '
-                  '${loop.durationSeconds.toStringAsFixed(0)}s loop',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              TextButton(
-                onPressed: _importing ? null : () => _addBundledMusic(loop),
-                child: const Text('Add'),
-              ),
-            ],
-          ),
+        _audioSection(),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

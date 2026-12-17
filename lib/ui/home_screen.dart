@@ -20,6 +20,7 @@ import '../core/onboarding.dart';
 import '../core/project_templates.dart';
 import '../core/sidecar.dart';
 import '../core/sidecar_factory.dart';
+import 'design_system.dart';
 import 'diagnostics_screen.dart';
 import 'editor_screen.dart';
 import 'help_sheet.dart';
@@ -74,6 +75,27 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ClipThumbnailProvider _thumbs =
       widget.thumbnailProvider ?? createDefaultThumbnailProvider();
   final Map<String, Future<Uint8List?>> _thumbCache = {};
+  String _query = '';
+  String _sort = 'newest'; // newest | name | duration
+
+  List<ProjectEntry> get _visibleProjects {
+    final q = _query.trim().toLowerCase();
+    final list = [
+      for (final e in _projects)
+        if (q.isEmpty || e.name.toLowerCase().contains(q)) e,
+    ];
+    switch (_sort) {
+      case 'name':
+        list.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+      case 'duration':
+        list.sort((a, b) => b.durationSeconds.compareTo(a.durationSeconds));
+      default:
+        list.sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
+    }
+    return list;
+  }
 
   @override
   void initState() {
@@ -253,16 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _snack('Project deleted. · ဖျက်ပြီးပါပြီ');
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        showCloseIcon: true,
-      ),
-    );
-  }
+  void _snack(String message) => showMmSnack(context, message);
 
   Future<Uint8List?> _thumbnailFor(ProjectEntry entry) {
     return _thumbCache.putIfAbsent(entry.id, () async {
@@ -357,9 +370,23 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: MmSpace.md),
+                  Text('Loading projects… ပရောဂျက်များ ဖွင့်နေသည်'),
+                ],
+              ),
+            )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                MmSpace.gutter(width),
+                MmSpace.lg,
+                MmSpace.gutter(width),
+                MmSpace.xxl,
+              ),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -398,47 +425,107 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                         const SizedBox(height: 16),
                         AiPackCard(modelManager: widget.modelManager),
-                        const SizedBox(height: 24),
-                        Text(
-                          'Templates · ပုံစံများ (one tap)',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                        const SizedBox(height: MmSpace.xl),
+                        const MmSectionHeader(
+                          icon: Icons.dashboard_customize_outlined,
+                          title: 'Templates · ပုံစံများ',
+                          subtitle:
+                              'One tap sets aspect, captions, look + '
+                              'bundled music. Everything stays editable.',
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Aspect, captions, look + bundled music set '
-                          'for you. Everything stays editable.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        const SizedBox(height: MmSpace.md),
+                        SizedBox(
+                          height: MediaQuery.textScalerOf(context).scale(156),
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: projectTemplates.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: MmSpace.md),
+                            itemBuilder: (context, i) => SizedBox(
+                              width: 168,
+                              child: _templateCard(projectTemplates[i]),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: width >= 900
-                                    ? 3
-                                    : (width >= 560 ? 3 : 2),
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                                mainAxisExtent: 132,
+                        const SizedBox(height: MmSpace.xl),
+                        MmSectionHeader(
+                          icon: Icons.video_library_outlined,
+                          title: 'Projects · ပရောဂျက်များ',
+                          subtitle: _projects.isEmpty
+                              ? null
+                              : '${_visibleProjects.length} of '
+                                    '${_projects.length} · autosaved',
+                          trailing: PopupMenuButton<String>(
+                            tooltip: 'Sort projects · စီရန်',
+                            initialValue: _sort,
+                            onSelected: (v) => setState(() => _sort = v),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                value: 'newest',
+                                child: Text('Newest first'),
                               ),
-                          itemCount: projectTemplates.length,
-                          itemBuilder: (context, i) =>
-                              _templateCard(projectTemplates[i]),
+                              PopupMenuItem(
+                                value: 'name',
+                                child: Text('Name A–Z'),
+                              ),
+                              PopupMenuItem(
+                                value: 'duration',
+                                child: Text('Longest first'),
+                              ),
+                            ],
+                            child: const Padding(
+                              padding: EdgeInsets.all(MmSpace.sm),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.sort, size: 20),
+                                  SizedBox(width: MmSpace.xs),
+                                  Text('Sort'),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 28),
-                        Text(
-                          'Projects · ပရောဂျက်များ',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 12),
+                        if (_projects.isNotEmpty) ...[
+                          const SizedBox(height: MmSpace.md),
+                          TextField(
+                            onChanged: (v) => setState(() => _query = v),
+                            textInputAction: TextInputAction.search,
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Search projects · ပရောဂျက် ရှာရန်',
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: MmSpace.md),
                         if (_projects.isEmpty)
                           _emptyProjects()
+                        else if (_visibleProjects.isEmpty)
+                          const MmEmptyState(
+                            icon: Icons.search_off_outlined,
+                            title: 'No match · မတွေ့ပါ',
+                            hint: 'Try a different search word.',
+                          )
+                        else if (width >= 760)
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: width >= 1024 ? 3 : 2,
+                                  crossAxisSpacing: MmSpace.md,
+                                  mainAxisSpacing: MmSpace.md,
+                                  mainAxisExtent: MediaQuery.textScalerOf(
+                                    context,
+                                  ).scale(106),
+                                ),
+                            itemCount: _visibleProjects.length,
+                            itemBuilder: (context, i) =>
+                                _projectTile(_visibleProjects[i]),
+                          )
                         else
-                          for (final entry in _projects) ...[
+                          for (final entry in _visibleProjects) ...[
                             _projectTile(entry),
                             const SizedBox(height: 10),
                           ],
@@ -458,8 +545,9 @@ class _HomeScreenState extends State<HomeScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _creating ? null : () => _newProject(template: template),
+        customBorder: RoundedRectangleBorder(borderRadius: MmRadius.card),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MmSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -499,32 +587,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _emptyProjects() {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.video_library_outlined, size: 40, color: scheme.primary),
-          const SizedBox(height: 10),
-          const Text(
-            'No projects yet · ပရောဂျက် မရှိသေးပါ',
-            style: TextStyle(fontWeight: FontWeight.w700),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tap New project, or pick a template above.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
-          ),
-        ],
+    return MmEmptyState(
+      icon: Icons.video_library_outlined,
+      title: 'No projects yet · ပရောဂျက် မရှိသေးပါ',
+      hint: 'Tap New project, or pick a template above.',
+      action: FilledButton.icon(
+        onPressed: _creating ? null : () => _newProject(),
+        icon: const Icon(Icons.add),
+        label: const Text('New project · အသစ်ဖွင့်ရန်'),
       ),
     );
   }
@@ -536,6 +606,7 @@ class _HomeScreenState extends State<HomeScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openEditor(entry),
+        customBorder: RoundedRectangleBorder(borderRadius: MmRadius.card),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -577,7 +648,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                       ),
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
@@ -588,6 +659,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     if (_fmtUpdated(entry.updatedAtMs).isNotEmpty)
                       Text(

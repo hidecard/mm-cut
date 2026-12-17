@@ -155,6 +155,37 @@ void main() {
       matchesGoldenFile('../docs/ui-preview/ui-phone-panel.png'),
     );
   });
+  for (final light in [false, true]) {
+    testWidgets('ui phone ai voice fx ${light ? 'light' : 'dark'}', (
+      tester,
+    ) async {
+      await pumpAt(tester, const Size(390, 844));
+      if (light) {
+        await tester.tap(find.byTooltip('Switch to light theme'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('AI'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AI Voice'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('voice-speed-slider')),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('voice-speed-slider')), findsOneWidget);
+      expect(find.byKey(const Key('voice-pitch-slider')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(MmCutApp),
+        matchesGoldenFile(
+          '../docs/ui-preview/ui-phone-voice-fx-'
+          '${light ? 'light' : 'dark'}.png',
+        ),
+      );
+    });
+  }
   testWidgets('ui phone export presets', (tester) async {
     await pumpAt(tester, const Size(390, 844));
     await tester.tap(find.text('Export').last);

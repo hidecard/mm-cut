@@ -4,6 +4,22 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] — 2026-12-17
+
+### Added
+- **Blended transition preview** — while the playhead is inside
+  a transition overlap, preview now renders both clips and
+  blends them with the same clamped overlap window the export
+  FFmpeg `xfade` uses: fade ramps the incoming clip's opacity
+  0→1, dissolve uses the same opacity ramp as an approximation
+  (export dissolve is per-pixel random), and slide translates
+  the incoming clip in from the right while the outgoing clip
+  moves left. The incoming clip keeps the decoded video surface
+  and caption; the outgoing clip renders from its thumbnail/
+  photo bytes, so a moving outgoing video is approximated by its
+  frame thumbnail during the blend. Export remains exact;
+  real-device blend feel still needs Smith's phone check.
+
 ## [0.3.0] — 2026-12-17
 
 ### Added

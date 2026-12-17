@@ -158,7 +158,7 @@ possible); AI panels never fake a result.
 
 ## Stage 7 — Platform releases
 
-- [x] Android APK + AAB, Windows installer, Linux DEB/tarball/AppImage (v0.2.3)
+- [x] Android APK + AAB, Windows installer, Linux DEB/tarball/AppImage (v0.2.4)
 - [x] macOS DMG + web zip in releases
 - [ ] iOS, signing/notarization (owner keystore/certificates)
 - [x] GitHub Releases with SHA256SUMS for every artifact

@@ -235,4 +235,34 @@ void main() {
       expect(args.last, 'out.wav');
     });
   });
+
+  group('english voice', () {
+    test('catalog pins piper model + config + cmudict', () {
+      for (final id in ['piper-en-ljspeech', 'piper-en-config', 'cmudict-en']) {
+        final spec = modelCatalog.firstWhere((m) => m.id == id);
+        expect(spec.installable, isTrue, reason: id);
+        expect(spec.commercialUseAllowed, isTrue, reason: id);
+      }
+      expect(NaraVoice.englishLj.sampleRate, 22050);
+      expect(NaraVoice.shoon.sampleRate, 24000);
+    });
+    test('ttsArgs carries config + dict for english', () {
+      final args = ttsArgs(
+        modelPath: 'en.onnx',
+        voiceId: 'en-ljspeech',
+        text: 'Hello world',
+        outputWavPath: 'out.wav',
+        configPath: 'en.onnx.json',
+        dictPath: 'cmudict.dict',
+      );
+      expect(args, containsAllInOrder(['--config', 'en.onnx.json']));
+      expect(args, containsAllInOrder(['--dict', 'cmudict.dict']));
+    });
+    test('pitch fx uses english sample rate', () {
+      final f = voiceFxFilter(
+        const VoiceFx(pitchSemitones: 6, sampleRate: 22050),
+      )!;
+      expect(f, contains('aresample=22050'));
+    });
+  });
 }

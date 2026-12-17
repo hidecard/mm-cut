@@ -132,6 +132,10 @@ possible); AI panels never fake a result.
       silence insertion in export (v0.1.16)
 - [x] Multi-track audio (v0.1.23): multiple music/voice tracks,
       start offset + volume + loop, amix/adelay export
+- [x] Multi-track preview audio (v0.3.0): music + voice audible
+      in preview synced to the playhead (offset/loop/volume,
+      max 8 tracks), music ducked to 25% under voice/caption cues
+      as an approximation of export sidechain/envelope ducking
 - [x] Karaoke captions (v0.1.23): whisper -ojf word timing,
       ASS \\k burn-in
 - [x] Music library (v0.1.25): 8 procedural synth loops

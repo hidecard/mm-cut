@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.2.7 — English AI voice (Piper LJ Speech, public domain,
+> **Status: v0.2.8 — Windows/Linux decoded preview (media_kit) + English AI voice (Piper LJ Speech, public domain,
 > CMUdict phonemization) + AI voice speed/pitch controls on the v0.2.4 UI/UX redesign (design system,
 > grouped Edit/Text/Audio/AI/Export tools, home search/sort,
 > timeline zoom) on top of editor + Rust core +

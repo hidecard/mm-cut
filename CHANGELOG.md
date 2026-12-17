@@ -4,6 +4,20 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.8] — 2026-12-17
+
+### Added
+- **Windows/Linux decoded preview playback** via media_kit
+  (libmpv, pinned media_kit 1.2.6 / media_kit_video 2.0.1 +
+  platform-scoped Windows/Linux libs packages), replacing the
+  thumbnail-only fallback on desktop. Android/iOS/macOS keep the
+  platform `video_player` decoder unchanged and the Android APK
+  gains no libmpv. Play/pause/seek/speed/volume sync to the
+  timeline playhead exactly like mobile; any libmpv load failure
+  falls back to the FFmpeg thumbnail preview with the reason
+  shown. Web still falls back (cannot open local paths).
+  Real Windows/Linux device playback is CI + device proof.
+
 ## [0.2.7] — 2026-12-17
 
 - CI test fix only: model catalog test now pins Piper LJ Speech +

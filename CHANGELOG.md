@@ -4,6 +4,19 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] — 2026-12-17
+
+### Added
+- AI Voice **speed (0.5–2.0x) and pitch (-6..+6 semitones) sliders**
+  in the AI Voice panel. Applied after synthesis with FFmpeg core
+  filters only (`atempo` for speed; `asetrate`+`aresample`+`atempo`
+  for duration-preserving pitch) — present in every bundled FFmpeg
+  including the plain-LGPL Android build, no librubberband needed.
+  Honest fallback: if FFmpeg is unavailable or the FX step fails,
+  the original synthesized WAV is added and the status says speed/
+  pitch was not applied. Final clip duration is probed from the
+  processed WAV, never guessed.
+
 ## [0.2.4] — 2026-12-17
 
 ### Fixed

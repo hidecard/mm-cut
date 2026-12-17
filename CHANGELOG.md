@@ -4,6 +4,24 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.6] — 2026-12-17
+
+### Added
+- **English AI voice** — Piper `en_US-ljspeech-medium` (LJ Speech
+  dataset, public domain, trained from scratch; 63.5 MB pinned with
+  SHA-256) as a fifth voice chip beside the four Nara Burmese
+  voices. Phonemization uses the CMU Pronouncing Dictionary
+  (BSD-2-Clause, 3.6 MB pinned) in our own Rust runner — no
+  espeak-ng (GPL) bundled, no API. Needs the voice config + CMUdict
+  catalog downloads too; the panel blocker names whichever is
+  missing. Speed/pitch FX now uses each voice's real sample rate
+  (English 22,050 Hz, Nara 24 kHz). Verified locally: real ONNX
+  synthesis of "Hello, world! Welcome to my video." (2.2 s,
+  non-silent) and a longer sentence Whisper transcribed back as
+  "...this is a test of the English voice...". Unknown words fall
+  back to suffix stripping, then letter spelling. Real-phone
+  synthesis still owed.
+
 ## [0.2.5] — 2026-12-17
 
 ### Added

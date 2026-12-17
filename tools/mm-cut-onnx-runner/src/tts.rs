@@ -58,8 +58,13 @@ fn tensor_f32(shape: Vec<usize>, data: Vec<f32>) -> Result<ort::value::Tensor<f3
         .map_err(|e| format!("tensor creation failed: {e}"))
 }
 
-/// Synthesize `args.text` with the voice package; returns samples written.
+/// Synthesize `args.text`; returns samples written. A `.onnx` model
+/// is a Piper English voice (needs `--config` + `--dict`); anything
+/// else is a Nara `.nara` Burmese package.
 pub fn run_tts(args: &TtsArgs) -> Result<usize, String> {
+    if args.model.ends_with(".onnx") {
+        return run_piper(args);
+    }
     let (dir, voice_json) = extract_package(&args.model)?;
     let result = run_tts_inner(args, &dir, &voice_json);
     let _ = std::fs::remove_dir_all(&dir);
@@ -219,6 +224,115 @@ fn run_tts_inner(args: &TtsArgs, dir: &Path, voice_json: &str) -> Result<usize, 
         return Err("text produced no phonemes".into());
     }
     let wav = encode_wav_pcm16(&audio, meta.sample_rate);
+    if let Some(parent) = Path::new(&args.output_wav).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
+    }
+    std::fs::write(&args.output_wav, &wav)
+        .map_err(|e| format!("cannot write {}: {e}", args.output_wav))?;
+    Ok(audio.len())
+}
+
+/// Piper English synthesis: CMUdict phonemization -> VITS ONNX
+/// (input/input_lengths/scales -> audio), 22,050 Hz WAV out.
+fn run_piper(args: &TtsArgs) -> Result<usize, String> {
+    use crate::piper::{english_to_ipa, ipa_to_ids, parse_cmudict, parse_piper_config};
+    let config_path = args
+        .config
+        .as_deref()
+        .ok_or("English voice needs --config <voice.onnx.json>")?;
+    let dict_path = args
+        .dict
+        .as_deref()
+        .ok_or("English voice needs --dict <cmudict.dict>")?;
+    let config = parse_piper_config(
+        &std::fs::read_to_string(config_path)
+            .map_err(|e| format!("cannot read piper config {config_path}: {e}"))?,
+    )?;
+    let dict = parse_cmudict(
+        &std::fs::read_to_string(dict_path)
+            .map_err(|e| format!("cannot read CMUdict {dict_path}: {e}"))?,
+    );
+    if dict.is_empty() {
+        return Err(format!("CMUdict {dict_path} parsed empty"));
+    }
+    // Sentence pieces keep each VITS call short, like Piper itself.
+    let mut pieces: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for c in args.text.chars() {
+        cur.push(c);
+        if matches!(c, '.' | '!' | '?') {
+            pieces.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.trim().is_empty() {
+        pieces.push(cur);
+    }
+
+    let env = ort::init()
+        .with_name("mm-cut-tts")
+        .with_telemetry(false)
+        .build()
+        .map_err(|e| format!("ONNX Runtime init failed: {e}"))?;
+    let mut session = ort::session::Session::builder(&env)
+        .and_then(|mut b| b.commit_from_file(&args.model))
+        .map_err(|e| format!("cannot load piper model {}: {e}", args.model))?;
+    let inputs: Vec<String> = session
+        .inputs()
+        .iter()
+        .map(|i| i.name().to_owned())
+        .collect();
+    for need in ["input", "input_lengths", "scales"] {
+        if !inputs.iter().any(|n| n == need) {
+            return Err(format!(
+                "piper model missing '{need}' input (has {inputs:?})"
+            ));
+        }
+    }
+
+    let mut audio: Vec<f32> = Vec::new();
+    for piece in &pieces {
+        let ipa = english_to_ipa(piece, &dict);
+        let Some(ids) = ipa_to_ids(&ipa, &config) else {
+            continue;
+        };
+        let n = ids.len();
+        let ids_tensor = ort::value::Tensor::from_array((vec![1usize, n], ids.into_boxed_slice()))
+            .map_err(|e| format!("tensor creation failed: {e}"))?;
+        let len_tensor =
+            ort::value::Tensor::from_array((vec![1usize], vec![n as i64].into_boxed_slice()))
+                .map_err(|e| format!("tensor creation failed: {e}"))?;
+        let scales = tensor_f32(
+            vec![3],
+            vec![config.noise_scale, config.length_scale, config.noise_w],
+        )?;
+        let out = session
+            .run(ort::inputs![
+                "input" => ids_tensor,
+                "input_lengths" => len_tensor,
+                "scales" => scales
+            ])
+            .map_err(|e| format!("piper inference failed: {e}"))?;
+        let (_shape, samples) = out[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("cannot read piper audio output: {e}"))?;
+        if samples.is_empty() || samples.iter().any(|s| !s.is_finite()) {
+            return Err("piper produced empty or non-finite audio".into());
+        }
+        if !audio.is_empty() {
+            audio.extend(std::iter::repeat_n(
+                0.0f32,
+                (config.sample_rate / 5) as usize,
+            ));
+        }
+        audio.extend_from_slice(samples);
+    }
+    if audio.is_empty() {
+        return Err("text produced no English phonemes".into());
+    }
+    let wav = encode_wav_pcm16(&audio, config.sample_rate);
     if let Some(parent) = Path::new(&args.output_wav).parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)

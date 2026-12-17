@@ -24,7 +24,7 @@ pub struct VoiceMeta {
 
 // ---- minimal JSON parser (objects/arrays/strings/numbers/bool/null)
 #[derive(Debug, Clone, PartialEq)]
-enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Num(f64),
@@ -199,6 +199,14 @@ impl<'a> P<'a> {
             }
         }
     }
+}
+
+pub(crate) fn parse_json(text: &str) -> Result<Json, String> {
+    P {
+        b: text.as_bytes(),
+        i: 0,
+    }
+    .value()
 }
 
 fn get<'a>(obj: &'a [(String, Json)], key: &str) -> Option<&'a Json> {

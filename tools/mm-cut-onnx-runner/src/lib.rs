@@ -14,6 +14,7 @@ pub mod asr;
 pub mod g2p;
 mod g2p_data;
 pub mod nara;
+pub mod piper;
 pub mod wav;
 
 #[cfg(feature = "ort")]
@@ -51,6 +52,10 @@ pub struct TtsArgs {
     pub voice: String,
     pub text: String,
     pub output_wav: String,
+    /// Piper voice config JSON (English voice only).
+    pub config: Option<String>,
+    /// CMUdict file (English voice only).
+    pub dict: Option<String>,
 }
 
 fn take_flag(args: &[String], flag: &str) -> Result<String, String> {
@@ -78,6 +83,8 @@ pub fn parse_tts_args(args: &[String]) -> Result<TtsArgs, String> {
         voice: take_flag(args, "--voice")?,
         text: take_flag(args, "--text")?,
         output_wav: take_flag(args, "--output")?,
+        config: take_flag(args, "--config").ok(),
+        dict: take_flag(args, "--dict").ok(),
     };
     if parsed.text.trim().is_empty() {
         return Err("--text must not be empty".into());

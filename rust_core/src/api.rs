@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn api_surface_works() {
-        assert_eq!(core_version(), "0.2.4");
+        assert_eq!(core_version(), "0.2.5");
         let clips = vec![Clip::new("a", "A", "demo://a", 10.0)];
         assert_eq!(total_duration(clips.clone()), 10.0);
         assert_eq!(split_at(clips, 4.0).len(), 2);

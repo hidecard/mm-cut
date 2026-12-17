@@ -154,6 +154,21 @@ void main() {
       );
     });
 
+    test('decoder routing: Win/Linux media_kit, else video_player', () {
+      expect(
+        previewPlayerKind(isWindows: true, isLinux: false),
+        PreviewPlayerKind.mediaKit,
+      );
+      expect(
+        previewPlayerKind(isWindows: false, isLinux: true),
+        PreviewPlayerKind.mediaKit,
+      );
+      expect(
+        previewPlayerKind(isWindows: false, isLinux: false),
+        PreviewPlayerKind.videoPlayer,
+      );
+    });
+
     test('blockers: demo/photo/freeze/reverse fall back honestly', () {
       expect(previewPlaybackBlocker(_clip()), isNull);
       expect(previewPlaybackBlocker(_clip(path: 'demo://x')), isNotNull);

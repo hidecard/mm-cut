@@ -4,6 +4,29 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-25
+
+### Changed
+- **UI/UX audit pass (all screens)** — Burmese text no longer clips:
+  title/label/chip/nav line-heights raised (1.35–1.45), chips taller
+  with larger labels, bottom-nav labels 12px, slider thumb/overlay
+  bigger, list tiles 56px, timeline tool buttons full 48×48 touch
+  targets, time-ruler labels 11px. Checked home/editor panels/
+  diagnostics/help/export/AI at phone 360/390, landscape, tablet,
+  desktop, light/dark, textScale 1.3 (ui_system matrix + screenshots).
+- **freecoco caption word timing** — mm-cut-asr now emits phrase
+  timing from real CTC frame spans (frame duration = chunk/frames,
+  split at ၊/။), parsed into cue words so Burmese karaoke burn-in
+  works with the default engine, not only Whisper. Timing is model
+  frame timing, not human-verified; phone check still owed.
+- **iOS unsigned CI build** — tag CI builds `flutter build ios
+  --no-codesign` and attaches `mm-cut-ios-<tag>-unsigned.zip`.
+  NOT installable on a stock iPhone / App Store ready: Apple
+  Developer certificate + signing remain owner-blocked, as do
+  Android keystore, Windows Authenticode, macOS notarization,
+  MODNet/MediaPipe models (unpinned, never fake a source) and the
+  web Rust wasm build (Dart fallback stays, stated in-app/docs).
+
 ## [0.3.2] — 2026-12-17
 
 ### Added

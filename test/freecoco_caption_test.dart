@@ -35,6 +35,15 @@ void main() {
     expect(cues.first.end, 2.4);
     expect(cues.last.text, 'နေကောင်းလား');
     expect(() => parseFreecocoJson('{}'), throwsFormatException);
+    final timed = parseFreecocoJson(
+      '{"segments":[{"startMs":0,"endMs":2000,"text":"ကခ၊ ဂ။",'
+      '"words":[{"startMs":0,"endMs":900,"text":"ကခ၊"},'
+      '{"startMs":1000,"endMs":1800,"text":"ဂ။"},'
+      '{"startMs":1900,"endMs":1900,"text":"bad"}]}]}',
+    );
+    expect(timed.single.words.length, 2);
+    expect(timed.single.words.last.start, 1.0);
+    expect(timed.single.words.last.end, 1.8);
   });
 
   test('freecoco args + sidecar tool', () {

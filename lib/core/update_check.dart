@@ -10,7 +10,7 @@ library;
 import 'dart:convert';
 
 /// Current app version. Keep in sync with pubspec + crates.
-const appVersion = '0.3.2';
+const appVersion = '0.4.0';
 
 const updateRepo = 'hidecard/mm-cut';
 const latestReleaseApiUrl =

@@ -367,12 +367,25 @@ List<CaptionCue> parseFreecocoJson(
     final fromMs = (segment['startMs'] as num?)?.toDouble();
     final toMs = (segment['endMs'] as num?)?.toDouble();
     if (fromMs == null || toMs == null || toMs <= fromMs) continue;
+    final words = <CaptionWord>[];
+    final rawWords = segment['words'];
+    if (rawWords is List) {
+      for (final w in rawWords) {
+        if (w is! Map<String, dynamic>) continue;
+        final wt = (w['text'] as String? ?? '').trim();
+        final ws = (w['startMs'] as num?)?.toDouble();
+        final we = (w['endMs'] as num?)?.toDouble();
+        if (wt.isEmpty || ws == null || we == null || we <= ws) continue;
+        words.add(CaptionWord(text: wt, start: ws / 1000.0, end: we / 1000.0));
+      }
+    }
     cues.add(
       CaptionCue(
         id: '$idPrefix-${cues.length + 1}',
         start: fromMs / 1000.0,
         end: toMs / 1000.0,
         text: text,
+        words: words,
       ),
     );
   }

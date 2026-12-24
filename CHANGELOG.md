@@ -4,6 +4,15 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] — 2026-12-25
+
+### Fixed
+- **cargo fmt** — formatted `tools/mm-cut-onnx-runner/src/asr.rs`,
+  `asr_engine.rs` and `lib.rs`. CI #384 failed the fmt check, so the
+  v0.4.0 release published no binaries; v0.4.1 carries the same
+  v0.4.0 changes (UI/UX audit, freecoco karaoke word timing, iOS
+  unsigned CI) with formatting fixed. No behaviour change.
+
 ## [0.4.0] — 2026-12-25
 
 ### Changed

@@ -138,11 +138,11 @@ class MmToolButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minWidth: MmSpace.touch,
-              minHeight: 56,
+              minHeight: 60,
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: MmSpace.xs,
+                horizontal: 2,
                 vertical: MmSpace.sm,
               ),
               child: Column(
@@ -151,7 +151,7 @@ class MmToolButton extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: 10,
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
@@ -169,7 +169,7 @@ class MmToolButton extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: MmType.label,
-                      height: 1.15,
+                      height: 1.35,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       color: fg,
                       fontFamilyFallback: const ['Noto Sans Myanmar'],

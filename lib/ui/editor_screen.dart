@@ -1784,6 +1784,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           label: Text(preset.label),
                           selected: _aspect == preset,
                           visualDensity: VisualDensity.compact,
+                          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
@@ -1984,7 +1986,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 48),
+                  minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Timeline zoom out',
@@ -1998,7 +2000,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 48),
+                  minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Timeline zoom in',
@@ -2012,7 +2014,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 48),
+                  minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Split at playhead',
@@ -2022,7 +2024,7 @@ class _EditorScreenState extends State<EditorScreen> {
               if (MediaQuery.sizeOf(context).width >= 400)
                 IconButton(
                   style: IconButton.styleFrom(
-                    minimumSize: const Size(40, 48),
+                    minimumSize: const Size(48, 48),
                     padding: EdgeInsets.zero,
                   ),
                   tooltip: 'Move clip left',
@@ -2032,7 +2034,7 @@ class _EditorScreenState extends State<EditorScreen> {
               if (MediaQuery.sizeOf(context).width >= 400)
                 IconButton(
                   style: IconButton.styleFrom(
-                    minimumSize: const Size(40, 48),
+                    minimumSize: const Size(48, 48),
                     padding: EdgeInsets.zero,
                   ),
                   tooltip: 'Move clip right',
@@ -2041,7 +2043,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               IconButton(
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 48),
+                  minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
                 tooltip: 'Delete selected clip',
@@ -2391,7 +2393,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     child: Text(
                       '${_fmt(t)}s',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         color: scheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),

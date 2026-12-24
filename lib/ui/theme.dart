@@ -82,22 +82,22 @@ abstract final class MmCutTheme {
         displaySmall: TextStyle(
           fontSize: MmType.display,
           fontWeight: FontWeight.w800,
-          height: 1.2,
+          height: 1.35,
         ),
         titleLarge: TextStyle(
           fontSize: MmType.title,
           fontWeight: FontWeight.w700,
-          height: 1.25,
+          height: 1.4,
         ),
         titleMedium: TextStyle(
           fontSize: MmType.subtitle,
           fontWeight: FontWeight.w700,
-          height: 1.3,
+          height: 1.45,
         ),
         titleSmall: TextStyle(
           fontSize: MmType.body,
           fontWeight: FontWeight.w700,
-          height: 1.3,
+          height: 1.45,
         ),
         bodyLarge: TextStyle(fontSize: 15, height: 1.4),
         bodyMedium: TextStyle(fontSize: MmType.body, height: 1.4),
@@ -105,14 +105,17 @@ abstract final class MmCutTheme {
         labelLarge: TextStyle(
           fontSize: MmType.body,
           fontWeight: FontWeight.w700,
+          height: 1.35,
         ),
         labelMedium: TextStyle(
           fontSize: MmType.caption,
           fontWeight: FontWeight.w600,
+          height: 1.35,
         ),
         labelSmall: TextStyle(
           fontSize: MmType.label,
           fontWeight: FontWeight.w600,
+          height: 1.35,
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -159,31 +162,34 @@ abstract final class MmCutTheme {
         selectedColor: scheme.primaryContainer,
         checkmarkColor: scheme.onPrimaryContainer,
         disabledColor: scheme.surfaceContainerHighest,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         labelStyle: TextStyle(
           fontFamily: 'Roboto',
           fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           fontWeight: FontWeight.w600,
-          fontSize: 13,
+          fontSize: 13.5,
+          height: 1.35,
           color: scheme.onSurface,
         ),
         secondaryLabelStyle: TextStyle(
           fontFamily: 'Roboto',
           fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
           fontWeight: FontWeight.w700,
-          fontSize: 13,
+          fontSize: 13.5,
+          height: 1.35,
           color: scheme.onPrimaryContainer,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         indicatorColor: scheme.primaryContainer,
-        height: 72,
+        height: 76,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: 'Roboto',
             fontFamilyFallback: const ['Noto Sans Myanmar', 'sans-serif'],
-            fontSize: 11,
+            fontSize: 12,
+            height: 1.3,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
@@ -228,8 +234,8 @@ abstract final class MmCutTheme {
         thumbColor: scheme.primary,
         inactiveTrackColor: scheme.surfaceContainerHighest,
         trackHeight: 4,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 24),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -294,7 +300,7 @@ abstract final class MmCutTheme {
         circularTrackColor: scheme.surfaceContainerHighest,
       ),
       listTileTheme: ListTileThemeData(
-        minTileHeight: 52,
+        minTileHeight: 56,
         contentPadding: const EdgeInsets.symmetric(horizontal: MmSpace.lg),
         titleTextStyle: TextStyle(
           color: scheme.onSurface,

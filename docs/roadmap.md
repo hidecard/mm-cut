@@ -52,7 +52,7 @@ possible); AI panels never fake a result.
 - [x] Bundle whisper sidecar into desktop/Android packages
 - [ ] Verify in-app transcription on a real device (phone test owed)
 - [ ] Whisper / sherpa-onnx inference in the Rust core
-- [ ] Burmese + English, word-level timing, editable cues, caption styles
+- [x] Burmese + English, word-level timing (Whisper -ojf + freecoco CTC phrase timing v0.4.0), editable cues, caption styles
 - [ ] Model choice: base (fast) vs small (better Burmese); honest accuracy
       notes in-app
 
@@ -174,5 +174,6 @@ possible); AI panels never fake a result.
 
 - [x] Android APK + AAB, Windows installer, Linux DEB/tarball/AppImage (v0.2.4)
 - [x] macOS DMG + web zip in releases
-- [ ] iOS, signing/notarization (owner keystore/certificates)
+- [x] iOS unsigned CI build + zip asset (v0.4.0, --no-codesign)
+- [ ] iOS/Android/Windows/macOS signing/notarization (owner keystore/certificates)
 - [x] GitHub Releases with SHA256SUMS for every artifact

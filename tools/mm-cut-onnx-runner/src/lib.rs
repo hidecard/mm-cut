@@ -152,11 +152,15 @@ pub fn segments_json(segments: &[crate::asr::Segment]) -> String {
         if i > 0 {
             out.push(',');
         }
-        out.push_str(&format!(
+        let words: Vec<String> = s.words.iter().map(|w| format!(
             "{{\"startMs\":{},\"endMs\":{},\"text\":\"{}\"}}",
+            w.start_ms, w.end_ms, json_escape(&w.text))).collect();
+        out.push_str(&format!(
+            "{{\"startMs\":{},\"endMs\":{},\"text\":\"{}\",\"words\":[{}]}}",
             s.start_ms,
             s.end_ms,
-            json_escape(&s.text)
+            json_escape(&s.text),
+            words.join(",")
         ));
     }
     out.push_str("]}");

@@ -208,6 +208,55 @@ pub struct Segment {
     pub start_ms: i64,
     pub end_ms: i64,
     pub text: String,
+    /// Phrase-level timing from real CTC frame spans (karaoke).
+    pub words: Vec<WordTiming>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordTiming {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
+}
+
+/// CTC frame spans -> phrase timing. Frame duration is derived from
+/// chunk length / frame count (real model output), never invented.
+/// Phrases split at ၊/။ punctuation tokens.
+pub fn word_timings(ids: &[i64], vocab: &Vocab, chunk_start_ms: i64, chunk_ms: i64) -> Vec<WordTiming> {
+    if ids.is_empty() || chunk_ms <= 0 { return Vec::new(); }
+    let frame_ms = chunk_ms as f64 / ids.len() as f64;
+    let mut words = Vec::new();
+    let mut text = String::new();
+    let mut start: Option<usize> = None;
+    let mut prev: Option<i64> = None;
+    let mut last_end = 0usize;
+    for (i, &id) in ids.iter().enumerate() {
+        if Some(id) == prev || id == 0 { prev = Some(id); continue; }
+        prev = Some(id);
+        let Some(tok) = vocab.token(id) else { continue };
+        if tok.is_empty() || tok == "<blank>" || tok == "<unk>" { continue; }
+        if start.is_none() { start = Some(i); }
+        text.push_str(tok);
+        last_end = i + 1;
+        if tok == "၊" || tok == "။" {
+            words.push(WordTiming {
+                start_ms: chunk_start_ms + (start.unwrap() as f64 * frame_ms) as i64,
+                end_ms: chunk_start_ms + (last_end as f64 * frame_ms) as i64,
+                text: std::mem::take(&mut text),
+            });
+            start = None;
+        }
+    }
+    if let Some(s) = start {
+        if !text.trim().is_empty() {
+            words.push(WordTiming {
+                start_ms: chunk_start_ms + (s as f64 * frame_ms) as i64,
+                end_ms: chunk_start_ms + (last_end as f64 * frame_ms) as i64,
+                text,
+            });
+        }
+    }
+    words
 }
 
 /// Join segment texts into one transcript (single spaces, no doubles).
@@ -442,22 +491,33 @@ mod tests {
     }
 
     #[test]
+    fn word_timings_from_ctc_frames() {
+        let v = test_vocab();
+        // 10 frames over 1000ms: က@0-2 ခ@3 ၊@4 ဂ@6 ။@7
+        let w = word_timings(&[2,2,0,3,4,0,6,5,0,0], &v, 2000, 1000);
+        assert_eq!(w.len(), 2);
+        assert_eq!((w[0].start_ms, w[0].end_ms, w[0].text.as_str()), (2000, 2500, "ကခ၊"));
+        assert_eq!((w[1].start_ms, w[1].end_ms, w[1].text.as_str()), (2600, 2800, "ဂ။"));
+        assert!(word_timings(&[], &v, 0, 1000).is_empty());
+    }
+
+    #[test]
     fn join_segments_single_spaces() {
         let segs = vec![
             Segment {
                 start_ms: 0,
                 end_ms: 1000,
-                text: "ကခ".into(),
+                text: "ကခ".into(), words: vec![],
             },
             Segment {
                 start_ms: 1000,
                 end_ms: 2000,
-                text: "  ".into(),
+                text: "  ".into(), words: vec![],
             },
             Segment {
                 start_ms: 2000,
                 end_ms: 3000,
-                text: "ဂ။".into(),
+                text: "ဂ။".into(), words: vec![],
             },
         ];
         assert_eq!(join_segments(&segs), "ကခ ဂ။");

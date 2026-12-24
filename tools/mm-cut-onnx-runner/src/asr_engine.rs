@@ -95,7 +95,12 @@ pub fn run_asr(args: &AsrArgs) -> Result<usize, String> {
         let start_ms = (start as i64 * 1000) / SAMPLE_RATE as i64;
         let end_ms = (end as i64 * 1000) / SAMPLE_RATE as i64;
         let words = asr::word_timings(&ids, &vocab, start_ms, end_ms - start_ms);
-        segments.push(Segment { start_ms, end_ms, text, words });
+        segments.push(Segment {
+            start_ms,
+            end_ms,
+            text,
+            words,
+        });
     }
     std::fs::write(&args.output_json, segments_json(&segments))
         .map_err(|e| format!("cannot write {}: {e}", args.output_json))?;

@@ -131,6 +131,9 @@ class MmCutProject {
           'freezeDuration': c.freezeDuration,
           'noiseReduction': c.noiseReduction,
           'animation': c.animation.name,
+          'chromaKey': c.chromaKey.name,
+          'chromaSimilarity': c.chromaSimilarity,
+          'maskShape': c.maskShape.name,
           'keyframes': [
             for (final k in c.keyframes)
               {
@@ -139,6 +142,7 @@ class MmCutProject {
                 'offsetX': k.offsetX,
                 'offsetY': k.offsetY,
                 'opacity': k.opacity,
+                'easing': k.easing.name,
               },
           ],
         },
@@ -245,6 +249,9 @@ class MmCutProject {
           freezeDuration: numOf(raw['freezeDuration'], 2),
           noiseReduction: raw['noiseReduction'] == true,
           animation: AnimationPreset.fromName(raw['animation']?.toString()),
+          chromaKey: ChromaKeyPreset.fromName(raw['chromaKey']?.toString()),
+          chromaSimilarity: numOf(raw['chromaSimilarity'], 0.25),
+          maskShape: MaskShape.fromName(raw['maskShape']?.toString()),
           keyframes: [
             if (raw['keyframes'] is List)
               for (final k in raw['keyframes'] as List)
@@ -255,6 +262,7 @@ class MmCutProject {
                     offsetX: numOf(k['offsetX'], 0),
                     offsetY: numOf(k['offsetY'], 0),
                     opacity: numOf(k['opacity'], 1),
+                    easing: KeyframeEasing.fromName(k['easing']?.toString()),
                   ),
           ],
         ),

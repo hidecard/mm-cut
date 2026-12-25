@@ -99,6 +99,29 @@ List<String> whisperArgs({
   ];
 }
 
+/// Clean ASR caption text: collapse whitespace, remove space
+/// before Burmese/Latin punctuation (၊ ။ . , ! ?), ensure a
+/// space after ၊/။ when more text follows, drop duplicated
+/// terminal punctuation, and break long cues (>42 chars) at the
+/// nearest ၊/space into two lines. Never invents words.
+String cleanCaptionText(String raw) {
+  var s = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  s = s.replaceAllMapped(RegExp(r'\s+([၊။.,!?;:])'), (m) => m.group(1)!);
+  s = s.replaceAllMapped(RegExp(r'([၊။])(?=[^\s၊။])'), (m) => '${m.group(1)} ');
+  s = s.replaceAll(RegExp(r'([။.!?])\1+'), r'$1');
+  if (s.length > 42 && !s.contains('\n')) {
+    final mid = s.length ~/ 2;
+    var cut = s.lastIndexOf('၊ ', mid + 12);
+    if (cut < 8) cut = s.lastIndexOf(' ', mid + 12);
+    if (cut >= 8 && cut < s.length - 8) {
+      s =
+          '${s.substring(0, cut + 1).trim()}\n'
+          '${s.substring(cut + 1).trim()}';
+    }
+  }
+  return s;
+}
+
 /// Parse whisper.cpp `-oj` JSON into caption cues.
 ///
 /// Real format (verified against whisper.cpp output):
@@ -130,7 +153,7 @@ List<CaptionCue> parseWhisperJson(String jsonText, {String idPrefix = 'auto'}) {
         id: '$idPrefix-${cues.length + 1}',
         start: fromMs / 1000.0,
         end: toMs / 1000.0,
-        text: text,
+        text: cleanCaptionText(text),
         words: _parseWords(segment['tokens']),
       ),
     );
@@ -384,7 +407,7 @@ List<CaptionCue> parseFreecocoJson(
         id: '$idPrefix-${cues.length + 1}',
         start: fromMs / 1000.0,
         end: toMs / 1000.0,
-        text: text,
+        text: cleanCaptionText(text),
         words: words,
       ),
     );

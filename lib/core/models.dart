@@ -196,6 +196,69 @@ double cleanKeyframeOffset(double v) =>
 double cleanKeyframeOpacity(double v) =>
     v.isFinite ? v.clamp(0.0, 1.0).toDouble() : 1.0;
 
+/// Easing curve from one keyframe to the next (preview + export
+/// use the same polynomial, so motion matches).
+enum KeyframeEasing {
+  linear('Linear'),
+  easeIn('Ease in'),
+  easeOut('Ease out'),
+  easeInOut('Ease in-out'),
+  smooth('Smooth');
+
+  const KeyframeEasing(this.label);
+  final String label;
+  static KeyframeEasing fromName(String? n) => KeyframeEasing.values.firstWhere(
+    (e) => e.name == n,
+    orElse: () => KeyframeEasing.linear,
+  );
+
+  double apply(double f) {
+    final x = f.clamp(0.0, 1.0).toDouble();
+    return switch (this) {
+      KeyframeEasing.linear => x,
+      KeyframeEasing.easeIn => x * x,
+      KeyframeEasing.easeOut => 1 - (1 - x) * (1 - x),
+      KeyframeEasing.easeInOut =>
+        x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x),
+      KeyframeEasing.smooth => x * x * (3 - 2 * x),
+    };
+  }
+}
+
+/// Chroma key (green/blue screen) removed in export with FFmpeg
+/// `chromakey` + `despill`, composited over black. Preview shows
+/// a badge only — it cannot key the decoded surface honestly.
+enum ChromaKeyPreset {
+  none('Off', ''),
+  green('Green screen', '0x00FF00'),
+  blue('Blue screen', '0x0000FF');
+
+  const ChromaKeyPreset(this.label, this.ffmpegColor);
+  final String label;
+  final String ffmpegColor;
+  static ChromaKeyPreset fromName(String? n) => ChromaKeyPreset.values
+      .firstWhere((e) => e.name == n, orElse: () => ChromaKeyPreset.none);
+}
+
+double cleanChromaSimilarity(double v) =>
+    v.isFinite ? v.clamp(0.05, 0.6).toDouble() : 0.25;
+
+/// Shape mask: outside the shape becomes black in export (FFmpeg
+/// `geq` alpha), preview clips to the same shape approximately.
+enum MaskShape {
+  none('No mask'),
+  circle('Circle'),
+  rounded('Rounded'),
+  rectangle('Rectangle');
+
+  const MaskShape(this.label);
+  final String label;
+  static MaskShape fromName(String? n) => MaskShape.values.firstWhere(
+    (e) => e.name == n,
+    orElse: () => MaskShape.none,
+  );
+}
+
 /// One free keyframe on a clip: at [time] seconds into the clip's
 /// timeline duration, the frame is scaled by [scale], shifted by
 /// [offsetX]/[offsetY] (fractions of frame width/height, positive =
@@ -212,6 +275,7 @@ class Keyframe {
     double offsetX = 0,
     double offsetY = 0,
     double opacity = 1,
+    this.easing = KeyframeEasing.linear,
   }) : time = time.isFinite && time > 0 ? time : 0,
        scale = cleanKeyframeScale(scale),
        offsetX = cleanKeyframeOffset(offsetX),
@@ -224,12 +288,16 @@ class Keyframe {
   double offsetY;
   double opacity;
 
+  /// Curve from this point to the next one.
+  KeyframeEasing easing;
+
   Keyframe copy() => Keyframe(
     time: time,
     scale: scale,
     offsetX: offsetX,
     offsetY: offsetY,
     opacity: opacity,
+    easing: easing,
   );
 
   bool get isIdentity =>
@@ -276,7 +344,7 @@ List<Keyframe> sortedKeyframes(List<Keyframe> keyframes) {
     final b = ks[i + 1];
     if (t >= a.time && t <= b.time) {
       final span = b.time - a.time;
-      final f = span <= 0 ? 0.0 : (t - a.time) / span;
+      final f = a.easing.apply(span <= 0 ? 0.0 : (t - a.time) / span);
       double lerp(double x, double y) => x + (y - x) * f;
       return (
         scale: lerp(a.scale, b.scale),
@@ -490,7 +558,11 @@ class Clip {
     this.noiseReduction = false,
     this.animation = AnimationPreset.none,
     List<Keyframe>? keyframes,
-  }) : keyframes = keyframes ?? [],
+    this.chromaKey = ChromaKeyPreset.none,
+    double chromaSimilarity = 0.25,
+    this.maskShape = MaskShape.none,
+  }) : chromaSimilarity = cleanChromaSimilarity(chromaSimilarity),
+       keyframes = keyframes ?? [],
        speed = cleanSpeed(speed),
        transitionDuration = cleanTransitionDuration(transitionDuration),
        freezeDuration = cleanFreezeDuration(freezeDuration),
@@ -587,6 +659,13 @@ class Clip {
   /// Applied after the zoom preset in export and preview.
   List<Keyframe> keyframes;
 
+  /// Green/blue screen keying in export (over black).
+  ChromaKeyPreset chromaKey;
+  double chromaSimilarity;
+
+  /// Shape mask in export + preview clip.
+  MaskShape maskShape;
+
   bool get isImage => kind == ClipKind.image;
   bool get isFrozen => freezeFrame && !isImage;
 
@@ -635,6 +714,9 @@ class Clip {
     bool? noiseReduction,
     AnimationPreset? animation,
     List<Keyframe>? keyframes,
+    ChromaKeyPreset? chromaKey,
+    double? chromaSimilarity,
+    MaskShape? maskShape,
   }) {
     return Clip(
       id: id ?? this.id,
@@ -665,6 +747,9 @@ class Clip {
       noiseReduction: noiseReduction ?? this.noiseReduction,
       animation: animation ?? this.animation,
       keyframes: keyframes ?? [for (final k in this.keyframes) k.copy()],
+      chromaKey: chromaKey ?? this.chromaKey,
+      chromaSimilarity: chromaSimilarity ?? this.chromaSimilarity,
+      maskShape: maskShape ?? this.maskShape,
     );
   }
 }

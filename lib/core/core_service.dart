@@ -25,9 +25,19 @@ String keyframeExpr(
     final a = ks[i];
     final b = ks[i + 1];
     final span = b.time - a.time;
-    final slope = span <= 0 ? 0.0 : (pick(b) - pick(a)) / span;
-    final segment =
-        '${_kfNum(pick(a))}+${_kfNum(slope)}*($timeVar-${_kfNum(a.time)})';
+    // Eased fraction f=(t-a)/span, same polynomial as Dart apply().
+    final f = span <= 0
+        ? '0'
+        : '(($timeVar-${_kfNum(a.time)})/${_kfNum(span)})';
+    final eased = switch (a.easing) {
+      KeyframeEasing.linear => f,
+      KeyframeEasing.easeIn => '($f*$f)',
+      KeyframeEasing.easeOut => '(1-(1-$f)*(1-$f))',
+      KeyframeEasing.easeInOut =>
+        'if(lt($f\\,0.5)\\,2*$f*$f\\,1-2*(1-$f)*(1-$f))',
+      KeyframeEasing.smooth => '($f*$f*(3-2*$f))',
+    };
+    final segment = '${_kfNum(pick(a))}+${_kfNum(pick(b) - pick(a))}*$eased';
     expr = 'if(lt($timeVar\\,${_kfNum(b.time)})\\,$segment\\,$expr)';
   }
   return 'if(lt($timeVar\\,${_kfNum(ks.first.time)})\\,'
@@ -567,6 +577,33 @@ class LocalCoreService implements CoreService {
       // Free keyframes after the zoom preset, before colour/fades/
       // text so overlays stay fixed while the frame moves.
       buf.write(keyframeFilterChain(clip, width, height));
+      // Chroma key over black: key to alpha, despill, drop alpha
+      // (transparent becomes black in yuv420p). Real FFmpeg
+      // chromakey; preview is badge-only.
+      if (clip.chromaKey != ChromaKeyPreset.none) {
+        final sim = fmt(cleanChromaSimilarity(clip.chromaSimilarity));
+        final type = clip.chromaKey == ChromaKeyPreset.blue ? 'blue' : 'green';
+        buf.write(
+          'format=yuva420p,chromakey=${clip.chromaKey.ffmpegColor}'
+          ':$sim:0.10,despill=type=$type,format=yuv420p,',
+        );
+      }
+      // Shape mask via geq alpha (outside = black after format).
+      if (clip.maskShape != MaskShape.none) {
+        final alpha = switch (clip.maskShape) {
+          MaskShape.circle =>
+            'if(lte(pow((X-W/2)/(W/2)\\,2)+pow((Y-H/2)/(H/2)\\,2)\\,1)\\,255\\,0)',
+          MaskShape.rectangle =>
+            'if(between(X\\,W*0.08\\,W*0.92)*between(Y\\,H*0.08\\,H*0.92)\\,255\\,0)',
+          MaskShape.rounded =>
+            'if(between(X\\,W*0.04\\,W*0.96)*between(Y\\,H*0.04\\,H*0.96)\\,255\\,0)',
+          MaskShape.none => '255',
+        };
+        buf.write(
+          "format=yuva420p,geq=r='r(X\\,Y)':g='g(X\\,Y)'"
+          ":b='b(X\\,Y)':a='$alpha',format=yuv420p,",
+        );
+      }
       buf.write(filterChain(clip.filter));
       if (fadeIn > 0) buf.write('fade=t=in:st=0:d=${fmt(fadeIn)},');
       if (fadeOut > 0 && dur > fadeOut) {

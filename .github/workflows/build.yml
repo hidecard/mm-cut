@@ -304,34 +304,63 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          # v0.5.0 exited 1: manifest Logo/VisualElements pointed at
+          # app_icon.ico — MakeAppx requires PNG logos. Also guard
+          # non-tag refs (version "main.0" is invalid) and log every
+          # step + exit code so a failure is diagnosable from CI log.
+          $ErrorActionPreference = 'Continue'
+          Write-Host "MSIX: ref=$env:TAG"
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            Write-Host "MSIX: not a version tag, skipping"; exit 0
+          }
           $version = ($env:TAG -replace '^v','') + '.0'
           $stage = 'msix-stage'
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage/Assets" | Out-Null
           Copy-Item -Recurse 'build/windows/x64/runner/Release/*' $stage
-          Copy-Item 'windows/runner/resources/app_icon.ico' "$stage/app_icon.ico"
+          Write-Host "MSIX: staged files:"; Get-ChildItem $stage | Select-Object -ExpandProperty Name
+          if (-not (Test-Path "$stage/mm_cut.exe")) { Write-Host 'MSIX: mm_cut.exe missing'; exit 1 }
+          Copy-Item 'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png' "$stage/Assets/Square150x150Logo.png"
+          Copy-Item 'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png' "$stage/Assets/Square44x44Logo.png"
+          Copy-Item 'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_128.png' "$stage/Assets/StoreLogo.png"
           $manifest = @"
           <?xml version="1.0" encoding="utf-8"?>
           <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
             <Identity Name="hidecard.MmCut" Publisher="CN=hidecard" Version="$version" ProcessorArchitecture="x64"/>
-            <Properties><DisplayName>Mm Cut</DisplayName><PublisherDisplayName>hidecard</PublisherDisplayName><Logo>app_icon.ico</Logo></Properties>
+            <Properties><DisplayName>Mm Cut</DisplayName><PublisherDisplayName>hidecard</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
             <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0"/></Dependencies>
             <Resources><Resource Language="en-us"/></Resources>
-            <Applications><Application Id="MmCut" Executable="mm_cut.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="Mm Cut" Description="Free on-device video editor" BackgroundColor="transparent" Square150x150Logo="app_icon.ico" Square44x44Logo="app_icon.ico"/></Application></Applications>
+            <Applications><Application Id="MmCut" Executable="mm_cut.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="Mm Cut" Description="Free on-device video editor" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/></Application></Applications>
             <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
           </Package>
           "@
           Set-Content -Path "$stage/AppxManifest.xml" -Value $manifest -Encoding utf8
-          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Sort-Object Name -Descending | Select-Object -First 1
-          $makeappx = Join-Path $sdk.FullName 'x64\makeappx.exe'
-          $signtool = Join-Path $sdk.FullName 'x64\signtool.exe'
-          & $makeappx pack /d $stage /p mm-cut-windows.msix /o
-          if (-not (Test-Path mm-cut-windows.msix)) { throw 'MakeAppx failed' }
+          $sdkRoots = @("${env:ProgramFiles(x86)}\Windows Kits\10\bin", "${env:ProgramFiles}\Windows Kits\10\bin")
+          $makeappx = $null; $signtool = $null
+          foreach ($root in $sdkRoots) {
+            if (Test-Path $root) {
+              $sdk = Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending | Select-Object -First 1
+              if ($sdk -and (Test-Path (Join-Path $sdk.FullName 'x64\makeappx.exe'))) {
+                $makeappx = Join-Path $sdk.FullName 'x64\makeappx.exe'
+                $signtool = Join-Path $sdk.FullName 'x64\signtool.exe'; break
+              }
+            }
+          }
+          if (-not $makeappx) { $makeappx = (Get-Command makeappx.exe -ErrorAction SilentlyContinue).Source }
+          if (-not $signtool) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
+          Write-Host "MSIX: makeappx=$makeappx signtool=$signtool version=$version"
+          if (-not $makeappx) { Write-Host 'MSIX: makeappx not found'; exit 1 }
+          & $makeappx pack /d $stage /p mm-cut-windows.msix /o /nv
+          Write-Host "MSIX: makeappx exit=$LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path mm-cut-windows.msix)) { exit 1 }
           $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=hidecard' -KeyUsage DigitalSignature -FriendlyName 'Mm Cut self-signed' -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
           $pwd = ConvertTo-SecureString 'mmcut-ci' -AsPlainText -Force
           Export-PfxCertificate -Cert $cert -FilePath mmcut.pfx -Password $pwd | Out-Null
           Export-Certificate -Cert $cert -FilePath mm-cut-windows-msix.cer | Out-Null
-          & $signtool sign /fd SHA256 /a /f mmcut.pfx /p mmcut-ci mm-cut-windows.msix
-          Remove-Item mmcut.pfx -Force
+          & $signtool sign /fd SHA256 /f mmcut.pfx /p mmcut-ci mm-cut-windows.msix
+          Write-Host "MSIX: signtool exit=$LASTEXITCODE"
+          Remove-Item mmcut.pfx -Force -ErrorAction SilentlyContinue
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item mm-cut-windows.msix, mm-cut-windows-msix.cer | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-windows

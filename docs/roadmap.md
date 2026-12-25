@@ -177,3 +177,13 @@ possible); AI panels never fake a result.
 - [x] iOS unsigned CI build + zip asset (v0.4.0, --no-codesign)
 - [ ] iOS/Android/Windows/macOS signing/notarization (owner keystore/certificates)
 - [x] GitHub Releases with SHA256SUMS for every artifact
+
+
+## v0.5.0 (2026-12-25)
+
+- ✅ Effects expanded: 12 grouped/searchable filters, 9 xfade
+  transitions, pan/pulse animations, 8 caption styles,
+  13 text templates, 16 stickers, 12 project templates.
+- ✅ One-tap update download (browser open, copy fallback).
+- ⚠️ Windows MSIX: CI self-signed experimental; Store signing
+  still owner-gated. Phone test + Android keystore still owed.

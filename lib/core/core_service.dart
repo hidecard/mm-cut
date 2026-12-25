@@ -462,6 +462,25 @@ class LocalCoreService implements CoreService {
         'eq=contrast=1.05:saturation=1.08,'
             'colorbalance=rs=-0.10:gs=0.0:bs=0.14,',
       FilterPreset.mono => 'hue=s=0,eq=contrast=1.10:brightness=0.01,',
+      FilterPreset.sunset =>
+        'eq=brightness=0.02:contrast=1.08:saturation=1.30,'
+            'colorbalance=rs=0.20:gs=-0.02:bs=-0.20,',
+      FilterPreset.golden =>
+        'eq=brightness=0.05:contrast=1.04:saturation=1.20,'
+            'colorbalance=rs=0.14:gs=0.05:bs=-0.14,',
+      FilterPreset.vintage =>
+        'eq=brightness=0.02:contrast=0.92:saturation=0.72,'
+            'colorbalance=rs=0.10:gs=0.03:bs=-0.08,vignette=PI/5,',
+      FilterPreset.forest =>
+        'eq=contrast=1.06:saturation=1.18,'
+            'colorbalance=rs=-0.08:gs=0.12:bs=-0.04,',
+      FilterPreset.pastel =>
+        'eq=brightness=0.06:contrast=0.88:saturation=0.78,',
+      FilterPreset.noir =>
+        'hue=s=0,eq=contrast=1.35:brightness=-0.02,vignette=PI/4,',
+      FilterPreset.dramatic =>
+        'eq=contrast=1.28:saturation=1.12:brightness=-0.02,'
+            'vignette=PI/5,',
     };
     String escapeDrawtext(String text) => text
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -521,12 +540,27 @@ class LocalCoreService implements CoreService {
         // 1.0<->1.5 linearly over the clip's frame count. Commas
         // inside min()/max() are escaped for the filtergraph.
         final frames = (dur * fps).round().clamp(1, 1 << 30);
-        final z = clip.animation == AnimationPreset.zoomIn
-            ? 'min(1+0.5*on/$frames\\,1.5)'
-            : 'max(1.5-0.5*on/$frames\\,1)';
+        final (z, x) = switch (clip.animation) {
+          AnimationPreset.zoomIn => (
+            'min(1+0.5*on/$frames\\,1.5)',
+            'iw/2-(iw/zoom/2)',
+          ),
+          AnimationPreset.zoomOut => (
+            'max(1.5-0.5*on/$frames\\,1)',
+            'iw/2-(iw/zoom/2)',
+          ),
+          // Pan at fixed 1.25x zoom, x ramps across the frame.
+          AnimationPreset.panLeft => ('1.25', '(iw-iw/zoom)*(1-on/$frames)'),
+          AnimationPreset.panRight => ('1.25', '(iw-iw/zoom)*on/$frames'),
+          AnimationPreset.pulse => (
+            '1.15+0.10*sin(2*PI*on/$frames)',
+            'iw/2-(iw/zoom/2)',
+          ),
+          AnimationPreset.none => ('1', 'iw/2-(iw/zoom/2)'),
+        };
         buf.write(
           'scale=iw*2:ih*2,'
-          "zoompan=z='$z':d=1:x='iw/2-(iw/zoom/2)':"
+          "zoompan=z='$z':d=1:x='$x':"
           "y='ih/2-(ih/zoom/2)':s=${width}x$height:fps=$fps,",
         );
       }

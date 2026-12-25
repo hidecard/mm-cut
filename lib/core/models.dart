@@ -45,14 +45,24 @@ double _cleanDuration(double value) => value.isFinite && value > 0 ? value : 0;
 /// (and `hue` for mono). Preview approximates them with a colour
 /// matrix; export remains the reference render.
 enum FilterPreset {
-  none('None'),
-  vivid('Vivid'),
-  warm('Warm'),
-  cool('Cool'),
-  mono('Mono');
+  none('None', 'Basic'),
+  vivid('Vivid', 'Basic'),
+  warm('Warm', 'Basic'),
+  cool('Cool', 'Basic'),
+  mono('Mono', 'Basic'),
+  sunset('Sunset', 'Warm'),
+  golden('Golden hour', 'Warm'),
+  vintage('Vintage film', 'Warm'),
+  forest('Forest', 'Cool'),
+  pastel('Pastel', 'Cool'),
+  noir('Noir', 'Drama'),
+  dramatic('Dramatic', 'Drama');
 
-  const FilterPreset(this.label);
+  const FilterPreset(this.label, this.group);
   final String label;
+
+  /// Picker group heading (Basic/Warm/Cool/Drama).
+  final String group;
 
   static FilterPreset fromName(String? name) => FilterPreset.values.firstWhere(
     (f) => f.name == name,
@@ -98,7 +108,12 @@ enum TransitionType {
   none('None', ''),
   fade('Fade', 'fade'),
   dissolve('Dissolve', 'dissolve'),
-  slide('Slide', 'slideleft');
+  slide('Slide', 'slideleft'),
+  wipe('Wipe', 'wipeleft'),
+  smooth('Smooth slide', 'smoothleft'),
+  circle('Circle open', 'circleopen'),
+  radial('Radial', 'radial'),
+  fadeBlack('Fade to black', 'fadeblack');
 
   const TransitionType(this.label, this.xfadeName);
   final String label;
@@ -142,6 +157,14 @@ const List<String> stickerPresets = [
   '😂',
   '💯',
   '✨',
+  '🙏',
+  '🎬',
+  '🎵',
+  '🍜',
+  '✈️',
+  '🎂',
+  '🛒',
+  '🏆',
 ];
 
 /// Basic text templates: applying one sets the clip text overlay to
@@ -153,6 +176,14 @@ const List<({String label, String text})> textTemplates = [
   (label: 'Quote', text: '“Never give up”'),
   (label: 'Thanks', text: 'Thanks for watching! 🙏'),
   (label: 'Subscribe', text: 'Subscribe for more ▶'),
+  (label: 'မင်္ဂလာပါ', text: 'မင်္ဂလာပါ 🙏'),
+  (label: 'ကျေးဇူးတင်ပါတယ်', text: 'ကျေးဇူးတင်ပါတယ် 🙏'),
+  (label: 'Food', text: '🍜 စားကြမယ်!'),
+  (label: 'Travel', text: '✈️ ခရီးသွား မှတ်တမ်း'),
+  (label: 'Birthday', text: '🎂 Happy Birthday!'),
+  (label: 'Sale', text: '🛒 အထူးလျှော့စျေး!'),
+  (label: 'Before / After', text: 'Before → After'),
+  (label: 'Part 2', text: 'Part 2 ဆက်ရန် ▶'),
 ];
 
 double cleanFreezeDuration(double v) =>
@@ -296,7 +327,10 @@ List<Keyframe> sortedKeyframes(List<Keyframe> keyframes) {
 enum AnimationPreset {
   none('None'),
   zoomIn('Zoom in'),
-  zoomOut('Zoom out');
+  zoomOut('Zoom out'),
+  panLeft('Pan left'),
+  panRight('Pan right'),
+  pulse('Pulse zoom');
 
   const AnimationPreset(this.label);
   final String label;
@@ -360,6 +394,36 @@ enum CaptionStylePreset {
     previewFontSize: 20,
     previewColorArgb: 0xFFFFFF00,
     previewBold: true,
+    position: CaptionPosition.bottom,
+  ),
+  neonPink(
+    'Neon pink',
+    forceStyle:
+        'FontSize=23,PrimaryColour=&H00B469FF,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=3,Bold=1,Alignment=2,MarginV=32',
+    previewFontSize: 21,
+    previewColorArgb: 0xFFFF69B4,
+    previewBold: true,
+    position: CaptionPosition.bottom,
+  ),
+  boxed(
+    'Boxed',
+    forceStyle:
+        'FontSize=19,PrimaryColour=&HFFFFFF,BackColour=&H80000000,'
+        'BorderStyle=3,Outline=1,Shadow=0,Bold=1,Alignment=2,MarginV=28',
+    previewFontSize: 17,
+    previewColorArgb: 0xFFFFFFFF,
+    previewBold: true,
+    position: CaptionPosition.bottom,
+  ),
+  minimal(
+    'Minimal',
+    forceStyle:
+        'FontSize=14,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,'
+        'BorderStyle=1,Outline=1,Bold=0,Alignment=2,MarginV=18',
+    previewFontSize: 13,
+    previewColorArgb: 0xFFFFFFFF,
+    previewBold: false,
     position: CaptionPosition.bottom,
   );
 

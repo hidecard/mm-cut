@@ -122,11 +122,11 @@ void main() {
   testWidgets('home search filters projects', (tester) async {
     await _pump(tester, _homeApp(), const Size(390, 844), Brightness.dark, 1);
     await tester.scrollUntilVisible(
-      find.byType(TextField).first,
+      find.byKey(const Key('project-search')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.enterText(find.byType(TextField).first, 'TikTok');
+    await tester.enterText(find.byKey(const Key('project-search')), 'TikTok');
     await tester.pump();
     expect(find.textContaining('1 of 2'), findsOneWidget);
     expect(tester.takeException(), isNull);

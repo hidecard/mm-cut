@@ -84,8 +84,8 @@ void main() {
   });
 
   group('templates', () {
-    test('six templates with distinct settings + real loops', () {
-      expect(projectTemplates.length, 6);
+    test('twelve templates with distinct settings + real loops', () {
+      expect(projectTemplates.length, 12);
       for (final t in projectTemplates) {
         expect(t.musicLoop, isNotNull, reason: t.id);
         expect(t.burmeseLabel, isNotEmpty);

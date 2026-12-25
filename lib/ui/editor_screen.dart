@@ -3274,9 +3274,68 @@ class _EditorScreenState extends State<EditorScreen> {
           'Zoom / pan / pulse across the whole clip (export zoompan).',
         ),
         const SizedBox(height: 12),
+        const Text('Chroma key · green/blue screen (export, over black)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final c in ChromaKeyPreset.values)
+              ChoiceChip(
+                key: Key('chroma-${c.name}'),
+                label: Text(c.label),
+                selected: clip.chromaKey == c,
+                onSelected: (_) {
+                  setState(() => clip.chromaKey = c);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        if (clip.chromaKey != ChromaKeyPreset.none) ...[
+          Text(
+            'Key strength: '
+            '${clip.chromaSimilarity.toStringAsFixed(2)}',
+          ),
+          Slider(
+            value: clip.chromaSimilarity,
+            min: 0.05,
+            max: 0.6,
+            divisions: 11,
+            onChanged: (v) => setState(() => clip.chromaSimilarity = v),
+            onChangeEnd: (_) {
+              _recordHistory();
+              _refreshExportPlan();
+            },
+          ),
+          const Text(
+            'Preview shows a badge; keying renders in export. '
+            'Even lighting gives the cleanest edge.',
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text('Mask shape (export + preview)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in MaskShape.values)
+              ChoiceChip(
+                key: Key('mask-${m.name}'),
+                label: Text(m.label),
+                selected: clip.maskShape == m,
+                onSelected: (_) {
+                  setState(() => clip.maskShape = m);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         const Text('Keyframes (scale / position / opacity)'),
         const Text(
-          'Add 2+ points; values interpolate linearly in preview '
+          'Add 2+ points; values interpolate with easing in preview '
           'and export. Move the playhead into this clip, add a '
           'point, then adjust it below.',
         ),
@@ -3400,6 +3459,23 @@ class _EditorScreenState extends State<EditorScreen> {
                     0,
                     1,
                     (v) => kf.opacity = cleanKeyframeOpacity(v),
+                  ),
+                  const Text('Easing to next point'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final e in KeyframeEasing.values)
+                        ChoiceChip(
+                          key: Key('easing-${e.name}'),
+                          label: Text(e.label),
+                          selected: kf.easing == e,
+                          onSelected: (_) {
+                            setState(() => kf.easing = e);
+                            _recordHistory();
+                            _refreshExportPlan();
+                          },
+                        ),
+                    ],
                   ),
                   TextButton.icon(
                     key: const Key('keyframe-delete'),

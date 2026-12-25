@@ -70,7 +70,7 @@ class PreviewFrame extends StatelessWidget {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final kf = previewKeyframe(clip, localTime);
-                      return Transform.translate(
+                      Widget framed = Transform.translate(
                         key: const Key('preview-keyframe'),
                         offset: Offset(
                           kf.offsetX * constraints.maxWidth,
@@ -82,6 +82,20 @@ class PreviewFrame extends StatelessWidget {
                           child: _oriented(clip, _content(context, clip)),
                         ),
                       );
+                      // Mask shape approx: clip preview to shape.
+                      framed = switch (clip.maskShape) {
+                        MaskShape.circle => ClipOval(child: framed),
+                        MaskShape.rounded => ClipRRect(
+                          borderRadius: BorderRadius.circular(48),
+                          child: framed,
+                        ),
+                        MaskShape.rectangle => Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: framed,
+                        ),
+                        MaskShape.none => framed,
+                      };
+                      return framed;
                     },
                   ),
                 ),
@@ -299,6 +313,8 @@ class PreviewFrame extends StatelessWidget {
       if (clip.animation != AnimationPreset.none) clip.animation.label,
       if (clip.keyframes.isNotEmpty) 'Keyframes ${clip.keyframes.length}',
       if (clip.noiseReduction) 'Denoise',
+      if (clip.chromaKey != ChromaKeyPreset.none) clip.chromaKey.label,
+      if (clip.maskShape != MaskShape.none) '${clip.maskShape.label} mask',
     ];
     if (badges.isEmpty) return const SizedBox.shrink();
     return Positioned(

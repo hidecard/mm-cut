@@ -4,6 +4,30 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-25
+
+### Added
+- **Chroma key (green/blue screen)** — real FFmpeg `chromakey` +
+  `despill` in export, composited over black, strength slider.
+  Preview is badge-only (cannot key decoded surface honestly).
+- **Mask shapes** — circle / rounded / rectangle; export via
+  FFmpeg `geq` alpha (outside black), preview clips to shape.
+- **Keyframe easing curves** — linear / ease-in / ease-out /
+  ease-in-out / smooth per point; same polynomial in preview
+  interpolation and FFmpeg export expression.
+- **Caption cleanup** — Burmese punctuation spacing (၊ ။),
+  duplicated terminal punctuation removed, long cues broken
+  into two lines at ၊/space. Applied to Whisper + freecoco cues.
+- Voice clone is NOT included — no honest on-device model yet;
+  not faked.
+
+### Fixed
+- **MSIX packaging** — v0.5.0 step exited 1: manifest logos
+  pointed at `app_icon.ico` (MakeAppx requires PNG). Now PNG
+  logos, non-tag guard, SDK search fallbacks, per-step CI log
+  echoes with exit codes. Still self-signed/experimental,
+  continue-on-error.
+
 ## [0.5.0] — 2026-12-25
 
 ### Added

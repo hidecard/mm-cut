@@ -268,6 +268,10 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _panelOpen = true;
   EditorTool _aiTool = EditorTool.autoCaption;
   double _timelineZoom = 1;
+  String _effectQuery = '';
+  bool _effectMatches(String label) =>
+      _effectQuery.trim().isEmpty ||
+      label.toLowerCase().contains(_effectQuery.trim().toLowerCase());
   int _exportHeight = 1920;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
@@ -1784,8 +1788,13 @@ class _EditorScreenState extends State<EditorScreen> {
                           label: Text(preset.label),
                           selected: _aspect == preset,
                           visualDensity: VisualDensity.compact,
-                          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
@@ -2944,23 +2953,46 @@ class _EditorScreenState extends State<EditorScreen> {
             _refreshExportPlan();
           },
         ),
-        const Text('Filter (applied on export)'),
+        const Text('Effects · filter / transition / animation search'),
         const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final f in FilterPreset.values)
-              ChoiceChip(
-                label: Text(f.label),
-                selected: clip.filter == f,
-                onSelected: (_) {
-                  setState(() => clip.filter = f);
-                  _recordHistory();
-                  _refreshExportPlan();
-                },
-              ),
-          ],
+        TextField(
+          key: const Key('effect-search'),
+          decoration: const InputDecoration(
+            hintText: 'Search effects… e.g. sunset, wipe, pan',
+            prefixIcon: Icon(Icons.search),
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onChanged: (v) => setState(() => _effectQuery = v),
         ),
+        const SizedBox(height: 12),
+        const Text('Filter (grouped, applied on export)'),
+        for (final group in ['Basic', 'Warm', 'Cool', 'Drama'])
+          if (FilterPreset.values.any(
+            (f) => f.group == group && _effectMatches(f.label),
+          )) ...[
+            const SizedBox(height: 6),
+            Text(group, style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final f in FilterPreset.values.where(
+                  (f) => f.group == group && _effectMatches(f.label),
+                ))
+                  ChoiceChip(
+                    label: Text(f.label),
+                    selected: clip.filter == f,
+                    onSelected: (_) {
+                      setState(() => clip.filter = f);
+                      _recordHistory();
+                      _refreshExportPlan();
+                    },
+                  ),
+              ],
+            ),
+          ],
         const SizedBox(height: 12),
         Text('Fade in: ${clip.fadeIn.toStringAsFixed(1)}s'),
         Slider(
@@ -3080,7 +3112,9 @@ class _EditorScreenState extends State<EditorScreen> {
           Wrap(
             spacing: 8,
             children: [
-              for (final t in TransitionType.values)
+              for (final t in TransitionType.values.where(
+                (t) => _effectMatches(t.label),
+              ))
                 ChoiceChip(
                   label: Text(t.label),
                   selected: clip.transitionIn == t,
@@ -3170,7 +3204,9 @@ class _EditorScreenState extends State<EditorScreen> {
         Wrap(
           spacing: 8,
           children: [
-            for (final template in textTemplates)
+            for (final template in textTemplates.where(
+              (t) => _effectMatches(t.label),
+            ))
               ActionChip(
                 label: Text(template.label),
                 onPressed: () {
@@ -3220,7 +3256,9 @@ class _EditorScreenState extends State<EditorScreen> {
         Wrap(
           spacing: 8,
           children: [
-            for (final preset in AnimationPreset.values)
+            for (final preset in AnimationPreset.values.where(
+              (a) => _effectMatches(a.label),
+            ))
               ChoiceChip(
                 label: Text(preset.label),
                 selected: clip.animation == preset,
@@ -3232,7 +3270,9 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
           ],
         ),
-        const Text('Slow zoom across the whole clip (preset).'),
+        const Text(
+          'Zoom / pan / pulse across the whole clip (export zoompan).',
+        ),
         const SizedBox(height: 12),
         const Text('Keyframes (scale / position / opacity)'),
         const Text(

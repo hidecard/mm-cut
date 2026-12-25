@@ -73,10 +73,17 @@ PreviewTransitionBlend? previewTransitionBlend({
       incomingIndex: i,
       type: type,
       progress: progress,
-      incomingOpacity: type == TransitionType.slide ? 1.0 : progress,
-      incomingOffsetX: type == TransitionType.slide ? 1.0 - progress : 0.0,
-      outgoingOffsetX: type == TransitionType.slide ? -progress : 0.0,
+      // slide/smooth/wipe preview as translation; circle/radial/
+      // fadeBlack preview as opacity ramp (export xfade is exact).
+      incomingOpacity: _isSlideLike(type) ? 1.0 : progress,
+      incomingOffsetX: _isSlideLike(type) ? 1.0 - progress : 0.0,
+      outgoingOffsetX: _isSlideLike(type) ? -progress : 0.0,
     );
   }
   return null;
 }
+
+bool _isSlideLike(TransitionType t) =>
+    t == TransitionType.slide ||
+    t == TransitionType.smooth ||
+    t == TransitionType.wipe;

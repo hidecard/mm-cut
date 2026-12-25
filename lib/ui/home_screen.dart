@@ -7,6 +7,7 @@ library;
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/bridge_core_service.dart';
 import '../core/image_bytes.dart';
@@ -33,6 +34,12 @@ const _templateIcons = <String, IconData>{
   'karaoke': Icons.mic_external_on_outlined,
   'cinematic': Icons.movie_outlined,
   'photo-slideshow': Icons.photo_library_outlined,
+  'food-review': Icons.restaurant_outlined,
+  'travel-diary': Icons.flight_outlined,
+  'birthday': Icons.cake_outlined,
+  'product-sale': Icons.shopping_bag_outlined,
+  'noir-story': Icons.contrast_outlined,
+  'vintage-memory': Icons.history_outlined,
 };
 
 class HomeScreen extends StatefulWidget {
@@ -47,6 +54,7 @@ class HomeScreen extends StatefulWidget {
     this.onboardingStore,
     this.modelManager,
     this.updateChecker,
+    this.updateLauncher,
   });
 
   final ProjectLibraryStore library;
@@ -69,6 +77,12 @@ class HomeScreen extends StatefulWidget {
   /// App update check; null disables (tests). Fail-silent.
   final UpdateChecker? updateChecker;
 
+  /// One-tap update opener; injectable for tests. Default opens
+  /// the download URL in the system browser (Android then offers
+  /// install; no REQUEST_INSTALL_PACKAGES — we never install
+  /// silently). Returns false -> copy-link fallback.
+  final Future<bool> Function(String url)? updateLauncher;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -84,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _updateDismissed = false;
   bool? _updateCheckEnabled;
   String _query = '';
+  String _templateQuery = '';
   String _sort = 'newest'; // newest | name | duration
 
   List<ProjectEntry> get _visibleProjects {
@@ -479,18 +494,51 @@ class _HomeScreenState extends State<HomeScreen> {
                               'bundled music. Everything stays editable.',
                         ),
                         const SizedBox(height: MmSpace.md),
-                        SizedBox(
-                          height: MediaQuery.textScalerOf(context).scale(156),
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: projectTemplates.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: MmSpace.md),
-                            itemBuilder: (context, i) => SizedBox(
-                              width: 168,
-                              child: _templateCard(projectTemplates[i]),
-                            ),
+                        TextField(
+                          key: const Key('template-search'),
+                          decoration: const InputDecoration(
+                            hintText: 'Search templates… food, travel, မွေးနေ့',
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                            isDense: true,
                           ),
+                          onChanged: (v) => setState(() => _templateQuery = v),
+                        ),
+                        const SizedBox(height: MmSpace.md),
+                        Builder(
+                          builder: (context) {
+                            final q = _templateQuery.trim().toLowerCase();
+                            final shown = [
+                              for (final t in projectTemplates)
+                                if (q.isEmpty ||
+                                    t.label.toLowerCase().contains(q) ||
+                                    t.burmeseLabel.contains(
+                                      _templateQuery.trim(),
+                                    ) ||
+                                    t.description.toLowerCase().contains(q))
+                                  t,
+                            ];
+                            if (shown.isEmpty) {
+                              return const Text(
+                                'No template matches · မတွေ့ပါ',
+                              );
+                            }
+                            return SizedBox(
+                              height: MediaQuery.textScalerOf(
+                                context,
+                              ).scale(156),
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: shown.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: MmSpace.md),
+                                itemBuilder: (context, i) => SizedBox(
+                                  width: 168,
+                                  child: _templateCard(shown[i]),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: MmSpace.xl),
                         MmSectionHeader(
@@ -534,6 +582,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (_projects.isNotEmpty) ...[
                           const SizedBox(height: MmSpace.md),
                           TextField(
+                            key: const Key('project-search'),
                             onChanged: (v) => setState(() => _query = v),
                             textInputAction: TextInputAction.search,
                             decoration: const InputDecoration(
@@ -591,32 +640,77 @@ class _HomeScreenState extends State<HomeScreen> {
         color: scheme.primaryContainer,
         borderRadius: MmRadius.card,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.system_update_outlined, color: scheme.onPrimaryContainer),
-          const SizedBox(width: MmSpace.sm),
-          Expanded(
-            child: Text(
-              'Update ${info.tag} available · အသစ် ရပြီ'
-              '${info.assetName == null ? '' : '\n${info.assetName}'}',
-              style: TextStyle(color: scheme.onPrimaryContainer),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Row(
+            children: [
+              Icon(
+                Icons.system_update_outlined,
+                color: scheme.onPrimaryContainer,
+              ),
+              const SizedBox(width: MmSpace.sm),
+              Expanded(
+                child: Text(
+                  'Update ${info.tag} available · အသစ် ရပြီ'
+                  '${info.assetName == null ? '' : '\n${info.assetName}'}',
+                  style: TextStyle(color: scheme.onPrimaryContainer),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: info.downloadUrl));
-              if (mounted) {
-                _snack('Download link copied · link ကူးပြီးပြီ');
-              }
-            },
-            child: const Text('Copy link'),
-          ),
-          IconButton(
-            tooltip: 'Dismiss',
-            onPressed: () => setState(() => _updateDismissed = true),
-            icon: const Icon(Icons.close, size: 20),
+          const SizedBox(height: MmSpace.sm),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton(
+                key: const Key('update-download'),
+                onPressed: () async {
+                  var opened = false;
+                  try {
+                    opened =
+                        await (widget.updateLauncher?.call(info.downloadUrl) ??
+                            launchUrl(
+                              Uri.parse(info.downloadUrl),
+                              mode: LaunchMode.externalApplication,
+                            ));
+                  } catch (_) {
+                    opened = false;
+                  }
+                  if (!opened) {
+                    await Clipboard.setData(
+                      ClipboardData(text: info.downloadUrl),
+                    );
+                    if (mounted) {
+                      _snack(
+                        'Could not open browser — download link copied · '
+                        'link ကူးပြီးပြီ',
+                      );
+                    }
+                  }
+                },
+                child: const Text('Download'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: info.downloadUrl),
+                  );
+                  if (mounted) {
+                    _snack('Download link copied · link ကူးပြီးပြီ');
+                  }
+                },
+                child: const Text('Copy link'),
+              ),
+              IconButton(
+                tooltip: 'Dismiss',
+                onPressed: () => setState(() => _updateDismissed = true),
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
           ),
         ],
       ),

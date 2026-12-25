@@ -388,6 +388,55 @@ ColorFilter previewColorFilter(FilterPreset preset) {
       contrast: 1.10,
       saturation: 0,
     ),
+    FilterPreset.sunset => _eqMatrix(
+      brightness: 0.02,
+      contrast: 1.08,
+      saturation: 1.30,
+      rGain: 1.20,
+      gGain: 0.98,
+      bGain: 0.80,
+    ),
+    FilterPreset.golden => _eqMatrix(
+      brightness: 0.05,
+      contrast: 1.04,
+      saturation: 1.20,
+      rGain: 1.14,
+      gGain: 1.05,
+      bGain: 0.86,
+    ),
+    // Vignette part of vintage/noir/dramatic has no matrix
+    // equivalent; preview shows colour only, export adds vignette.
+    FilterPreset.vintage => _eqMatrix(
+      brightness: 0.02,
+      contrast: 0.92,
+      saturation: 0.72,
+      rGain: 1.10,
+      gGain: 1.03,
+      bGain: 0.92,
+    ),
+    FilterPreset.forest => _eqMatrix(
+      brightness: 0,
+      contrast: 1.06,
+      saturation: 1.18,
+      rGain: 0.92,
+      gGain: 1.12,
+      bGain: 0.96,
+    ),
+    FilterPreset.pastel => _eqMatrix(
+      brightness: 0.06,
+      contrast: 0.88,
+      saturation: 0.78,
+    ),
+    FilterPreset.noir => _eqMatrix(
+      brightness: -0.02,
+      contrast: 1.35,
+      saturation: 0,
+    ),
+    FilterPreset.dramatic => _eqMatrix(
+      brightness: -0.02,
+      contrast: 1.28,
+      saturation: 1.12,
+    ),
   };
 }
 
@@ -427,14 +476,28 @@ ColorFilter _eqMatrix({
 /// Zoom scale at [localTime] into [clip], mirroring the export
 /// `zoompan` ramp (1.0 <-> 1.5 linear over the clip). 1 when the
 /// animation preset is none.
+double previewZoomScaleFallback(Clip clip) => switch (clip.animation) {
+  AnimationPreset.panLeft || AnimationPreset.panRight => 1.25,
+  AnimationPreset.pulse => 1.15,
+  _ => 1,
+};
+
 double previewZoomScale(Clip clip, double localTime) {
   if (clip.animation == AnimationPreset.none) return 1;
   final dur = clip.duration;
   if (!localTime.isFinite || dur <= 0) {
-    return clip.animation == AnimationPreset.zoomOut ? 1.5 : 1;
+    return clip.animation == AnimationPreset.zoomOut
+        ? 1.5
+        : previewZoomScaleFallback(clip);
   }
   final t = (localTime / dur).clamp(0.0, 1.0).toDouble();
-  return clip.animation == AnimationPreset.zoomIn ? 1 + 0.5 * t : 1.5 - 0.5 * t;
+  return switch (clip.animation) {
+    AnimationPreset.zoomIn => 1 + 0.5 * t,
+    AnimationPreset.zoomOut => 1.5 - 0.5 * t,
+    AnimationPreset.panLeft || AnimationPreset.panRight => 1.25,
+    AnimationPreset.pulse => 1.15 + 0.10 * math.sin(2 * math.pi * t),
+    AnimationPreset.none => 1,
+  };
 }
 
 /// Interpolated free-keyframe values at [localTime], mirroring the

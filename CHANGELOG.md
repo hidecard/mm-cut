@@ -4,6 +4,32 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-25
+
+### Added
+- **Effects library expanded** — 12 colour filters grouped
+  Basic/Warm/Cool/Drama (new Sunset, Golden hour, Vintage film,
+  Forest, Pastel, Noir, Dramatic; real FFmpeg eq/colorbalance/
+  vignette export, colour-matrix preview — vignette is export-only),
+  9 transitions (new Wipe, Smooth slide, Circle open, Radial,
+  Fade to black; export xfade exact, preview approximates
+  circle/radial/fade-black as opacity ramp), 6 animations (new
+  Pan left/right, Pulse zoom via zoompan), 8 caption styles
+  (new Neon pink, Boxed, Minimal), 13 text templates and
+  16 stickers. Effect picker is grouped + searchable; home
+  template rail is searchable (English + Burmese).
+- **12 project templates** — new Food Review, Travel Diary,
+  Birthday, Product Sale, Noir Story, Vintage Memory.
+- **One-tap update download** — update banner Download button
+  opens the platform asset in the system browser via
+  url_launcher 6.3.2 (Android then offers install; no silent
+  install, no REQUEST_INSTALL_PACKAGES). If the browser cannot
+  open, the link is copied instead; Copy link stays.
+- **Windows MSIX (experimental, self-signed)** — CI packs the
+  Release bundle with MakeAppx and signs with a CI-generated
+  self-signed cert; the .cer ships beside it and must be trusted
+  before install. Not Microsoft Store signed.
+
 ## [0.4.1] — 2026-12-25
 
 ### Fixed

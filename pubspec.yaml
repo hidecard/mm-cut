@@ -1,7 +1,7 @@
 name: mm_cut
 description: "Mm Cut — a free, no-API, on-device cross-platform video editor. Flutter UI + Rust core."
 publish_to: 'none'
-version: 0.4.1+55
+version: 0.5.0+56
 
 environment:
   sdk: ^3.9.2
@@ -27,6 +27,8 @@ dependencies:
   media_kit_video: 2.0.1
   media_kit_libs_windows_video: 1.0.11
   media_kit_libs_linux: 1.2.1
+  # One-tap update download (opens browser; copy-link fallback).
+  url_launcher: 6.3.2
 
 dev_dependencies:
   flutter_test:

@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.4.1 — cargo fmt fix (v0.4.0 CI fmt check failed, no binaries published); v0.4.0 — UI/UX audit (Burmese line-height, 48px targets) + freecoco karaoke word timing + iOS unsigned CI; earlier: app auto-update check (GitHub latest release banner + platform download link, disable-able, offline fail-silent) + model update check (SHA-256 re-verify, re-download stale) + blended transition preview (fade/dissolve/slide blend in preview, export xfade timing) + multi-track preview audio (music + voice audible in preview, playhead-synced,
+> **Status: v0.5.0 — effects/templates expanded (12 filters grouped+searchable, 9 transitions, pan/pulse, 12 templates) + one-tap update download + experimental self-signed MSIX; v0.4.1 — cargo fmt fix (v0.4.0 CI fmt check failed, no binaries published); v0.4.0 — UI/UX audit (Burmese line-height, 48px targets) + freecoco karaoke word timing + iOS unsigned CI; earlier: app auto-update check (GitHub latest release banner + platform download link, disable-able, offline fail-silent) + model update check (SHA-256 re-verify, re-download stale) + blended transition preview (fade/dissolve/slide blend in preview, export xfade timing) + multi-track preview audio (music + voice audible in preview, playhead-synced,
 > ducking approximated) + Windows/Linux decoded preview (media_kit) + English AI voice (Piper LJ Speech, public domain,
 > CMUdict phonemization) + AI voice speed/pitch controls on the v0.2.4 UI/UX redesign (design system,
 > grouped Edit/Text/Audio/AI/Export tools, home search/sort,
@@ -48,7 +48,7 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
   really runs each sidecar and copies a bug-report text, and a
   Burmese help sheet on first launch
 - Home screen: projects list/grid with search + sort (thumbnail,
-  rename, delete), New project, and 6 one-tap templates in a
+  rename, delete), New project, and 12 one-tap templates in a
   horizontal rail (TikTok Captions,
   YouTube Vlog, Square Promo, Karaoke, Cinematic, Photo
   Slideshow) setting aspect/captions/look + bundled music;
@@ -191,3 +191,12 @@ Apache-2.0 incl. Nara Mini v1 with attribution, Meta MMS-TTS
 CC BY-NC non-commercial) — see
 [docs/ai-models.md](docs/ai-models.md) before redistributing a build with
 models bundled.
+
+
+## Windows MSIX (experimental)
+
+The `.msix` asset is self-signed in CI, not Microsoft Store
+signed. To install: first trust the bundled
+`mm-cut-windows-<tag>-msix.cer` (right-click → Install
+Certificate → Local Machine → Trusted People), then open the
+`.msix`. The setup.exe / portable zip need no certificate.

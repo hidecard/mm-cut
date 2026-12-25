@@ -292,12 +292,54 @@ jobs:
           Set-Content -Path mm-cut.iss -Value $iss -Encoding ascii
           & $iscc mm-cut.iss
           if (-not (Test-Path mm-cut-windows-setup.exe)) { throw 'Inno Setup did not produce mm-cut-windows-setup.exe' }
+
+      # MSIX (experimental, self-signed): MakeAppx pack of the same
+      # Release bundle + CI-generated self-signed cert. NOT Store
+      # signed; installing needs trusting the bundled .cer first
+      # (documented in README). Failure here never blocks the
+      # zip/setup.exe assets above.
+      - name: Build MSIX (self-signed, experimental)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = ($env:TAG -replace '^v','') + '.0'
+          $stage = 'msix-stage'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Recurse 'build/windows/x64/runner/Release/*' $stage
+          Copy-Item 'windows/runner/resources/app_icon.ico' "$stage/app_icon.ico"
+          $manifest = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
+            <Identity Name="hidecard.MmCut" Publisher="CN=hidecard" Version="$version" ProcessorArchitecture="x64"/>
+            <Properties><DisplayName>Mm Cut</DisplayName><PublisherDisplayName>hidecard</PublisherDisplayName><Logo>app_icon.ico</Logo></Properties>
+            <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0"/></Dependencies>
+            <Resources><Resource Language="en-us"/></Resources>
+            <Applications><Application Id="MmCut" Executable="mm_cut.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="Mm Cut" Description="Free on-device video editor" BackgroundColor="transparent" Square150x150Logo="app_icon.ico" Square44x44Logo="app_icon.ico"/></Application></Applications>
+            <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+          </Package>
+          "@
+          Set-Content -Path "$stage/AppxManifest.xml" -Value $manifest -Encoding utf8
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $makeappx = Join-Path $sdk.FullName 'x64\makeappx.exe'
+          $signtool = Join-Path $sdk.FullName 'x64\signtool.exe'
+          & $makeappx pack /d $stage /p mm-cut-windows.msix /o
+          if (-not (Test-Path mm-cut-windows.msix)) { throw 'MakeAppx failed' }
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=hidecard' -KeyUsage DigitalSignature -FriendlyName 'Mm Cut self-signed' -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          $pwd = ConvertTo-SecureString 'mmcut-ci' -AsPlainText -Force
+          Export-PfxCertificate -Cert $cert -FilePath mmcut.pfx -Password $pwd | Out-Null
+          Export-Certificate -Cert $cert -FilePath mm-cut-windows-msix.cer | Out-Null
+          & $signtool sign /fd SHA256 /a /f mmcut.pfx /p mmcut-ci mm-cut-windows.msix
+          Remove-Item mmcut.pfx -Force
       - uses: actions/upload-artifact@v4
         with:
           name: mm-cut-windows
           path: |
             mm-cut-windows.zip
             mm-cut-windows-setup.exe
+            mm-cut-windows.msix
+            mm-cut-windows-msix.cer
           if-no-files-found: error
           retention-days: 30
 
@@ -867,6 +909,8 @@ jobs:
           [ -f app-release.aab ] && mv app-release.aab "mm-cut-android-${TAG}.aab"
           [ -f mm-cut-windows.zip ] && mv mm-cut-windows.zip "mm-cut-windows-${TAG}.zip"
           [ -f mm-cut-windows-setup.exe ] && mv mm-cut-windows-setup.exe "mm-cut-windows-${TAG}-setup.exe"
+          [ -f mm-cut-windows.msix ] && mv mm-cut-windows.msix "mm-cut-windows-${TAG}.msix"
+          [ -f mm-cut-windows-msix.cer ] && mv mm-cut-windows-msix.cer "mm-cut-windows-${TAG}-msix.cer"
           [ -f mm-cut-linux.tar.gz ] && mv mm-cut-linux.tar.gz "mm-cut-linux-${TAG}.tar.gz"
           [ -f mm-cut-linux.deb ] && mv mm-cut-linux.deb "mm-cut-linux-${TAG}.deb"
           [ -f mm-cut-linux-x86_64.AppImage ] && mv mm-cut-linux-x86_64.AppImage "mm-cut-linux-${TAG}-x86_64.AppImage"

@@ -185,5 +185,6 @@ possible); AI panels never fake a result.
   transitions, pan/pulse animations, 8 caption styles,
   13 text templates, 16 stickers, 12 project templates.
 - ✅ One-tap update download (browser open, copy fallback).
+- ✅ v0.6.0 chroma key, mask shapes, keyframe easing, caption cleanup; MSIX PNG-logo fix (CI proof pending)
 - ⚠️ Windows MSIX: CI self-signed experimental; Store signing
   still owner-gated. Phone test + Android keystore still owed.

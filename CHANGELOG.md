@@ -4,6 +4,31 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Export frame-rate picker** — 24 / 30 / 60 fps in the Export
+  panel, wired through export settings into the FFmpeg plan
+  (`fps=N`) and saved in the project file (`exportFps`; older
+  projects default to 30). 60 fps is labelled device-dependent /
+  not phone-proven yet.
+- **4K export tier** — resolution chips are now short-side tiers
+  with the actual frame size shown (720p / 1080p / 4K; 9:16 4K =
+  2160×3840, 16:9 4K = 3840×2160, 1:1 4K = 2160×2160). The encoder
+  path already accepted arbitrary even dimensions; bitrate now
+  scales up from the proven 8000 kbps @1080p30 baseline (1080p60 →
+  16000, 4K30 → 32000, capped 45000 kbps at 4K60). 4K is labelled
+  device-dependent / not phone-proven yet — see
+  docs/export-benchmark.md.
+
+### Fixed
+- **Resolution label confusion** — old chips were raw heights, so
+  "1920p" meant 1080×1920 in 9:16 but 3412×1920 in 16:9, and
+  "1080p" in 9:16 was only 608×1080. Tier labels now mean the same
+  short side in every aspect, switching aspect keeps the tier, and
+  legacy projects keep their exact frame size (no tier chip
+  selected until one is tapped).
+
 ## [0.6.0] — 2026-12-25
 
 ### Added

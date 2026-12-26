@@ -273,6 +273,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _effectQuery.trim().isEmpty ||
       label.toLowerCase().contains(_effectQuery.trim().toLowerCase());
   int _exportHeight = 1920;
+  int _exportFps = 30;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
   CaptionStylePreset _captionStyle = CaptionStylePreset.classic;
@@ -433,9 +434,20 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => _srtPreview = srt);
   }
 
+  /// Switch aspect, keeping the same resolution tier: a 1080p frame
+  /// stays 1080p (1080×1920 → 1920×1080) instead of keeping the raw
+  /// height (which turned 9:16 1920-height into 3412×1920 in 16:9).
+  /// Legacy/custom heights with no tier are kept as-is.
+  void _setAspect(AspectPreset preset) {
+    final tier = ExportResolutionTier.fromHeight(_aspect, _exportHeight);
+    _aspect = preset;
+    if (tier != null) _exportHeight = tier.heightFor(preset);
+  }
+
   ExportSettings get _settings => settingsFor(
     _aspect,
     _exportHeight,
+    fps: _exportFps,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
     captionStyle: _captionStyle,
@@ -814,6 +826,7 @@ class _EditorScreenState extends State<EditorScreen> {
     cues: _cues,
     aspect: _aspect,
     exportHeight: _exportHeight,
+    exportFps: _exportFps,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
     captionStyle: _captionStyle,
@@ -837,6 +850,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ..addAll(project.cues);
     _aspect = project.aspect;
     _exportHeight = project.exportHeight;
+    _exportFps = project.exportFps;
     _fitMode = project.fitMode;
     _burnCaptions = project.burnCaptions;
     _captionStyle = project.captionStyle;
@@ -1798,7 +1812,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
-                            setState(() => _aspect = preset);
+                            setState(() => _setAspect(preset));
                             _recordHistory();
                             _refreshExportPlan();
                           },
@@ -4654,14 +4668,19 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _exportPanel() {
-    final settings = settingsFor(_aspect, _exportHeight, fitMode: _fitMode);
+    final settings = settingsFor(
+      _aspect,
+      _exportHeight,
+      fps: _exportFps,
+      fitMode: _fitMode,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Export', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         Text(
-          'Aspect: ${_aspect.label} · Resolution: ${settings.width}×${settings.height} · ${settings.fps} fps',
+          'Aspect: ${_aspect.label} · Resolution: ${settings.width}×${settings.height} · ${settings.fps} fps · ${settings.videoBitrateKbps} kbps',
         ),
         const SizedBox(height: 12),
         const Text('Presets — one tap'),
@@ -4692,19 +4711,56 @@ class _EditorScreenState extends State<EditorScreen> {
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            for (final h in [720, 1080, 1920])
+            for (final tier in ExportResolutionTier.values)
               ChoiceChip(
-                label: Text('${h}p'),
-                selected: _exportHeight == h,
+                label: Text('${tier.label} · ${tier.sizeLabelFor(_aspect)}'),
+                selected: _exportHeight == tier.heightFor(_aspect),
                 onSelected: (_) {
-                  setState(() => _exportHeight = h);
+                  setState(() => _exportHeight = tier.heightFor(_aspect));
                   _recordHistory();
                   _refreshExportPlan();
                 },
               ),
           ],
         ),
+        if (ExportResolutionTier.fromHeight(_aspect, _exportHeight) ==
+            ExportResolutionTier.uhd4k) ...[
+          const SizedBox(height: 6),
+          const Text(
+            '4K is device-dependent and not phone-proven yet: much '
+            'slower export, more heat/battery and a large file. It '
+            'does not add detail beyond your source clips.',
+          ),
+        ],
+        const SizedBox(height: 12),
+        const Text('Frame rate'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final fps in exportFpsOptions)
+              ChoiceChip(
+                label: Text('$fps fps'),
+                selected: _exportFps == fps,
+                onSelected: (_) {
+                  setState(() => _exportFps = fps);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        if (_exportFps == 60) ...[
+          const SizedBox(height: 6),
+          const Text(
+            '60 fps is device-dependent and not phone-proven yet: '
+            'export takes longer and uses more battery; it only '
+            'looks smoother if your source clips are 60 fps.',
+          ),
+        ],
         const SizedBox(height: 12),
         const Text('Frame fill'),
         const SizedBox(height: 6),

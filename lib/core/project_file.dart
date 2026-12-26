@@ -19,6 +19,7 @@ class MmCutProject {
     required this.cues,
     this.aspect = AspectPreset.vertical,
     this.exportHeight = 1920,
+    this.exportFps = 30,
     this.fitMode = FitMode.pad,
     this.burnCaptions = false,
     this.captionStyle = CaptionStylePreset.classic,
@@ -32,6 +33,10 @@ class MmCutProject {
   final List<CaptionCue> cues;
   final AspectPreset aspect;
   final int exportHeight;
+
+  /// Export frame rate (one of `exportFpsOptions`: 24/30/60).
+  /// Projects saved before the fps picker have no key → 30.
+  final int exportFps;
   final FitMode fitMode;
   final bool burnCaptions;
   final CaptionStylePreset captionStyle;
@@ -60,6 +65,7 @@ class MmCutProject {
     ],
     aspect: aspect,
     exportHeight: exportHeight,
+    exportFps: exportFps,
     fitMode: fitMode,
     burnCaptions: burnCaptions,
     captionStyle: captionStyle,
@@ -74,6 +80,7 @@ class MmCutProject {
     'version': projectFileVersion,
     'aspect': aspect.name,
     'exportHeight': exportHeight,
+    'exportFps': exportFps,
     'fitMode': fitMode.name,
     'burnCaptions': burnCaptions,
     'duckMusic': duckMusic,
@@ -299,11 +306,15 @@ class MmCutProject {
       orElse: () => AspectPreset.vertical,
     );
     final height = map['exportHeight'];
+    final fps = map['exportFps'];
     return MmCutProject(
       clips: clips,
       cues: cues,
       aspect: aspect,
       exportHeight: height is num && height > 0 ? height.toInt() : 1920,
+      exportFps: fps is num && exportFpsOptions.contains(fps.toInt())
+          ? fps.toInt()
+          : 30,
       fitMode: FitMode.fromName(map['fitMode']?.toString()),
       burnCaptions: map['burnCaptions'] == true,
       captionStyle: CaptionStylePreset.fromName(

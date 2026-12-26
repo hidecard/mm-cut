@@ -37,6 +37,68 @@ enum ExportPreset {
   }
 }
 
+/// Export resolution tiers, named by the frame's SHORT side (the way
+/// "720p / 1080p / 4K" is normally meant), so the label means the same
+/// thing in every aspect:
+///   9:16 → 720×1280 / 1080×1920 / 2160×3840
+///   16:9 → 1280×720 / 1920×1080 / 3840×2160
+///   1:1  → 720×720  / 1080×1080 / 2160×2160
+///
+/// This replaces the old height-based chips (720/1080/1920 height),
+/// where "1920p" meant 1080×1920 in 9:16 but 3412×1920 in 16:9, and
+/// "1080p" in 9:16 was only 608×1080.
+///
+/// 4K is a real encoder path — the Dart and Rust export-plan builders
+/// accept arbitrary even dimensions and pass them to FFmpeg
+/// `scale=W:H` + libx264 (or the bundled-encoder fallback) with no
+/// size clamp — but it is NOT phone-proven yet: encode time, heat,
+/// memory (zoompan pre-scales 2×) and the fallback encoders
+/// (libopenh264/mpeg4) at 4K still need a real-device test. The UI
+/// labels it device-dependent/unproven until that test passes.
+enum ExportResolutionTier {
+  hd720('720p', 720),
+  fullHd('1080p', 1080),
+  uhd4k('4K', 2160);
+
+  const ExportResolutionTier(this.label, this.shortSide);
+  final String label;
+
+  /// Length of the frame's shorter side in pixels.
+  final int shortSide;
+
+  /// Height handed to `settingsFor` for [aspect] at this tier.
+  int heightFor(AspectPreset aspect) => switch (aspect) {
+    // Short side is the width; height = shortSide / ratio.
+    AspectPreset.vertical => (shortSide / aspect.ratio).round(),
+    AspectPreset.wide || AspectPreset.square => shortSide,
+  };
+
+  /// Actual frame size label for [aspect], e.g. `2160×3840`.
+  String sizeLabelFor(AspectPreset aspect) {
+    final height = heightFor(aspect);
+    final width = (height * aspect.ratio).round();
+    return '${width.isOdd ? width - 1 : width}×$height';
+  }
+
+  /// The tier a stored [height] corresponds to for [aspect], or null
+  /// for legacy/custom heights (old height-based chips, templates).
+  /// Null means "no tier chip selected" — the UI still shows the
+  /// actual frame size, and tapping a tier normalizes it.
+  static ExportResolutionTier? fromHeight(AspectPreset aspect, int height) {
+    for (final tier in values) {
+      if (tier.heightFor(aspect) == height) return tier;
+    }
+    return null;
+  }
+}
+
+/// Frame rates offered in the Export panel. 30 is the long-standing
+/// default/proven rate; 24 (film) and 60 are new picker options.
+/// The plan builders clamp fps to 1–120 and emit `fps=N`, so 60 is a
+/// real path, but 60 fps encode speed/heat on a phone is unproven —
+/// the UI labels it device-dependent until a phone encode test.
+const List<int> exportFpsOptions = [24, 30, 60];
+
 /// One clip on the timeline. [sourceDuration] is the full length of the
 /// source media; [trimStart]/[trimEnd] select the used window inside it.
 double _cleanDuration(double value) => value.isFinite && value > 0 ? value : 0;

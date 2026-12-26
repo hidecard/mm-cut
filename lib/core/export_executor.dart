@@ -107,10 +107,22 @@ class UnavailableExportExecutor implements ExportExecutor {
 
 /// Convenience: build settings from an aspect preset + target height.
 /// Width/height are forced even (libx264/yuv420p requirement) — e.g. 9:16
-/// at 720p height is 404x720, not the invalid odd 405x720.
+/// at 720 height is 404x720, not the invalid odd 405x720. Prefer
+/// [ExportResolutionTier.heightFor] for the height so tier labels mean
+/// the same frame size in every aspect.
+///
+/// [fps] is one of [exportFpsOptions] from the UI (24/30/60); the plan
+/// builders clamp it to 1–120 either way.
+///
+/// Bitrate: the proven baseline is 8000 kbps at 1080×1920@30. It only
+/// ever scales UP from there, proportional to pixels×fps (1080p60 →
+/// 16000, 4K30 → 32000), capped at 45000 kbps so a 4K60 file stays
+/// sane — 8000 kbps would starve 4K/60. Smaller/slower exports keep
+/// the exact old 8000 kbps behaviour.
 ExportSettings settingsFor(
   AspectPreset preset,
   int height, {
+  int fps = 30,
   FitMode fitMode = FitMode.pad,
   bool burnCaptions = false,
   CaptionStylePreset captionStyle = CaptionStylePreset.classic,
@@ -121,9 +133,16 @@ ExportSettings settingsFor(
 }) {
   int even(int v) => v < 2 ? 2 : (v.isOdd ? v - 1 : v);
   final h = even(height);
+  final w = even((h * preset.ratio).round());
+  final safeFps = fps.clamp(1, 120);
+  const baselinePixelsFps = 1080 * 1920 * 30;
+  final scaled = (8000 * (w * h * safeFps) / baselinePixelsFps).round();
+  final bitrate = scaled < 8000 ? 8000 : (scaled > 45000 ? 45000 : scaled);
   return ExportSettings(
-    width: even((h * preset.ratio).round()),
+    width: w,
     height: h,
+    fps: safeFps,
+    videoBitrateKbps: bitrate,
     fitMode: fitMode,
     burnCaptions: burnCaptions,
     captionStyle: captionStyle,

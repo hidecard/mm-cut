@@ -6,6 +6,7 @@
 library;
 
 import 'model_manager.dart';
+import 'update_check.dart' as update;
 
 class DiagnosticCheck {
   const DiagnosticCheck({
@@ -32,7 +33,7 @@ class DiagnosticsReport {
   int get okCount => checks.where((c) => c.ok == true).length;
   int get failCount => checks.where((c) => c.ok == false).length;
 
-  String toText({String appVersion = '0.1.39'}) {
+  String toText({String appVersion = update.appVersion}) {
     final b = StringBuffer()
       ..writeln('Mm Cut diagnostics v$appVersion')
       ..writeln('Generated: ${generatedAt.toIso8601String()}')

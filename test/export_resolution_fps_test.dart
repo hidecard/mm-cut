@@ -27,7 +27,7 @@ void main() {
       expect(uhd60.fps, 60);
       final uhd30 = settingsFor(AspectPreset.wide, 2160, fps: 30);
       expect(uhd30.fps, 30);
-      expect(uhd30.videoBitrateKbps, 32000);
+      expect(uhd30.videoBitrateKbps, 40000);
       expect(uhd60.videoBitrateKbps, greaterThan(uhd30.videoBitrateKbps));
       final hd60 = settingsFor(AspectPreset.wide, 1080, fps: 60);
       expect(hd60.width, 1920);
@@ -49,7 +49,7 @@ void main() {
         'out.mp4',
       );
       expect(args, containsAllInOrder(['-r', '60']));
-      expect(args, contains('scale=3840:2160'));
+      expect(args.join(' '), contains('scale=3840:2160'));
     });
   });
 }

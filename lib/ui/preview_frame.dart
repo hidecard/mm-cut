@@ -315,6 +315,11 @@ class PreviewFrame extends StatelessWidget {
       if (clip.noiseReduction) 'Denoise',
       if (clip.chromaKey != ChromaKeyPreset.none) clip.chromaKey.label,
       if (clip.maskShape != MaskShape.none) '${clip.maskShape.label} mask',
+      // Background compositing renders in export only; preview
+      // cannot key/mask the decoded surface, so badge it honestly.
+      if (clip.hasBackgroundComposite) 'Background (export)',
+      if (clip.backgroundPath.trim().isNotEmpty && !clip.hasBackgroundComposite)
+        'Background set (needs chroma/mask)',
     ];
     if (badges.isEmpty) return const SizedBox.shrink();
     return Positioned(

@@ -274,6 +274,18 @@ class _EditorScreenState extends State<EditorScreen> {
       label.toLowerCase().contains(_effectQuery.trim().toLowerCase());
   int _exportHeight = 1920;
   int _exportFps = 30;
+  AudioEqPreset _audioEq = AudioEqPreset.none;
+  bool _loudnorm = false;
+  String _overlayPath = '';
+  OverlayPosition _overlayPosition = OverlayPosition.bottomRight;
+  double _overlayScale = 0.25;
+  double _overlayStart = 0;
+  double _overlayDuration = 0;
+
+  /// Bumped when overlay/background path is set by picker/clear so
+  /// the path TextFormFields (initialValue-based) refresh.
+  int _pathFieldEpoch = 0;
+  String? _captionImportStatus;
   FitMode _fitMode = FitMode.pad;
   bool _burnCaptions = false;
   CaptionStylePreset _captionStyle = CaptionStylePreset.classic;
@@ -434,20 +446,17 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => _srtPreview = srt);
   }
 
-  /// Switch aspect, keeping the same resolution tier: a 1080p frame
-  /// stays 1080p (1080×1920 → 1920×1080) instead of keeping the raw
-  /// height (which turned 9:16 1920-height into 3412×1920 in 16:9).
-  /// Legacy/custom heights with no tier are kept as-is.
-  void _setAspect(AspectPreset preset) {
-    final tier = ExportResolutionTier.fromHeight(_aspect, _exportHeight);
-    _aspect = preset;
-    if (tier != null) _exportHeight = tier.heightFor(preset);
-  }
-
   ExportSettings get _settings => settingsFor(
     _aspect,
     _exportHeight,
     fps: _exportFps,
+    audioEq: _audioEq,
+    loudnorm: _loudnorm,
+    overlayPath: _overlayPath,
+    overlayPosition: _overlayPosition,
+    overlayScale: _overlayScale,
+    overlayStart: _overlayStart,
+    overlayDuration: _overlayDuration,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
     captionStyle: _captionStyle,
@@ -826,13 +835,20 @@ class _EditorScreenState extends State<EditorScreen> {
     cues: _cues,
     aspect: _aspect,
     exportHeight: _exportHeight,
-    exportFps: _exportFps,
     fitMode: _fitMode,
     burnCaptions: _burnCaptions,
     captionStyle: _captionStyle,
     selectedIndex: _selected,
     audioTracks: List.of(_audioTracks),
     duckMusic: _duckMusic,
+    exportFps: _exportFps,
+    audioEq: _audioEq,
+    loudnorm: _loudnorm,
+    overlayPath: _overlayPath,
+    overlayPosition: _overlayPosition,
+    overlayScale: _overlayScale,
+    overlayStart: _overlayStart,
+    overlayDuration: _overlayDuration,
   );
 
   void _recordHistory() {
@@ -850,11 +866,19 @@ class _EditorScreenState extends State<EditorScreen> {
       ..addAll(project.cues);
     _aspect = project.aspect;
     _exportHeight = project.exportHeight;
-    _exportFps = project.exportFps;
     _fitMode = project.fitMode;
     _burnCaptions = project.burnCaptions;
     _captionStyle = project.captionStyle;
     _duckMusic = project.duckMusic;
+    _exportFps = project.exportFps;
+    _audioEq = project.audioEq;
+    _loudnorm = project.loudnorm;
+    _overlayPath = project.overlayPath;
+    _overlayPosition = project.overlayPosition;
+    _overlayScale = project.overlayScale;
+    _overlayStart = project.overlayStart;
+    _overlayDuration = project.overlayDuration;
+    _pathFieldEpoch++;
     _audioTracks
       ..clear()
       ..addAll(project.audioTracks);
@@ -1070,6 +1094,56 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     } catch (error) {
       if (mounted) _snack('Photo import failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Pick PIP overlay media (photo or video) via the same media
+  /// picker as clip import; the path field stays editable/clearable.
+  Future<void> _pickOverlay({required bool photo}) async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final source = photo
+          ? await _mediaPicker.pickPhoto()
+          : await _mediaPicker.pickVideo();
+      if (source == null || !mounted) return;
+      setState(() {
+        _overlayPath = source.path;
+        _pathFieldEpoch++;
+      });
+      _recordHistory();
+      _refreshExportPlan();
+      _snack('PIP overlay set: ${source.name} (export only).');
+    } catch (error) {
+      if (mounted) _snack('Overlay pick failed: $error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Pick background media for [clip]'s chroma/mask composite.
+  Future<void> _pickBackground(Clip clip, {required bool photo}) async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final source = photo
+          ? await _mediaPicker.pickPhoto()
+          : await _mediaPicker.pickVideo();
+      if (source == null || !mounted) return;
+      setState(() {
+        clip.backgroundPath = source.path;
+        _pathFieldEpoch++;
+      });
+      _recordHistory();
+      _refreshExportPlan();
+      _snack(
+        'Background set for ${clip.name}: ${source.name} '
+        '(composited in export).',
+      );
+    } catch (error) {
+      if (mounted) _snack('Background pick failed: $error');
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -1812,7 +1886,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
-                            setState(() => _setAspect(preset));
+                            setState(() => _aspect = preset);
                             _recordHistory();
                             _refreshExportPlan();
                           },
@@ -3288,7 +3362,7 @@ class _EditorScreenState extends State<EditorScreen> {
           'Zoom / pan / pulse across the whole clip (export zoompan).',
         ),
         const SizedBox(height: 12),
-        const Text('Chroma key · green/blue screen (export, over black)'),
+        const Text('Chroma key · green/blue screen (export)'),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -3345,6 +3419,69 @@ class _EditorScreenState extends State<EditorScreen> {
                 },
               ),
           ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Background for chroma/mask (image or video)'),
+        const SizedBox(height: 6),
+        TextFormField(
+          key: ValueKey('background-${clip.id}-$_pathFieldEpoch'),
+          initialValue: clip.backgroundPath,
+          decoration: const InputDecoration(
+            labelText: 'Background media path',
+            hintText: 'Empty = black behind chroma/mask',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onChanged: (v) => clip.backgroundPath = v,
+          onFieldSubmitted: (_) {
+            setState(() => clip.backgroundPath = clip.backgroundPath.trim());
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('background-pick-photo'),
+              onPressed: _importing
+                  ? null
+                  : () => _pickBackground(clip, photo: true),
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Pick photo'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('background-pick-video'),
+              onPressed: _importing
+                  ? null
+                  : () => _pickBackground(clip, photo: false),
+              icon: const Icon(Icons.movie_outlined),
+              label: const Text('Pick video'),
+            ),
+            if (clip.backgroundPath.trim().isNotEmpty)
+              OutlinedButton.icon(
+                key: const Key('background-clear'),
+                onPressed: () {
+                  setState(() {
+                    clip.backgroundPath = '';
+                    _pathFieldEpoch++;
+                  });
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+                icon: const Icon(Icons.clear),
+                label: const Text('Clear'),
+              ),
+          ],
+        ),
+        const Text(
+          'With chroma key or a mask on, export composites this '
+          'clip over the background (scaled/cropped to the frame; '
+          'video loops, its audio is not used). Preview shows a '
+          'badge only — compositing is export-only. Without '
+          'chroma/mask the background is ignored.',
         ),
         const SizedBox(height: 12),
         const Text('Keyframes (scale / position / opacity)'),
@@ -3721,6 +3858,23 @@ class _EditorScreenState extends State<EditorScreen> {
           ],
         ),
         const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('srt-import'),
+              onPressed: _importSrtDialog,
+              icon: const Icon(Icons.file_upload_outlined),
+              label: const Text('Import SRT (paste)'),
+            ),
+          ],
+        ),
+        if (_captionImportStatus != null) ...[
+          const SizedBox(height: 6),
+          Text(_captionImportStatus!),
+        ],
+        const SizedBox(height: 8),
         if (_cues.isEmpty)
           _emptyState(
             Icons.subtitles_outlined,
@@ -3803,6 +3957,121 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       ],
     );
+  }
+
+  /// Paste-import SRT cues: parse with the core [parseSrt]
+  /// (BOM/CRLF/optional numbering/tags handled there), then append
+  /// or replace. Invalid/empty paste shows an error in the dialog
+  /// and imports nothing — never fake cues.
+  Future<void> _importSrtDialog() async {
+    final controller = TextEditingController();
+    String? error;
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Import SRT (paste)'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Paste SubRip (.srt) text. Cues keep their SRT '
+                  'times; tags are stripped.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('srt-import-field'),
+                  controller: controller,
+                  minLines: 6,
+                  maxLines: 12,
+                  decoration: const InputDecoration(
+                    hintText: '1\n00:00:00,000 --> 00:00:02,000\nHello',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            OutlinedButton(
+              key: const Key('srt-import-replace'),
+              onPressed: () {
+                if (parseSrt(controller.text).isEmpty) {
+                  setLocal(
+                    () => error =
+                        'No valid SRT cues found — check the '
+                        'timing lines (00:00:00,000 --> 00:00:02,000). '
+                        'Nothing imported.',
+                  );
+                  return;
+                }
+                Navigator.pop(context, 'replace');
+              },
+              child: const Text('Replace'),
+            ),
+            FilledButton(
+              key: const Key('srt-import-append'),
+              onPressed: () {
+                if (parseSrt(controller.text).isEmpty) {
+                  setLocal(
+                    () => error =
+                        'No valid SRT cues found — check the '
+                        'timing lines (00:00:00,000 --> 00:00:02,000). '
+                        'Nothing imported.',
+                  );
+                  return;
+                }
+                Navigator.pop(context, 'append');
+              },
+              child: const Text('Append'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final imported = parseSrt(controller.text);
+    // The dialog future completes when popping starts; disposing
+    // now would break the exit animation still building the field.
+    Future<void>.delayed(const Duration(milliseconds: 400), controller.dispose);
+    if (mode == null || imported.isEmpty || !mounted) return;
+    setState(() {
+      // Fresh unique ids so appended cues never collide.
+      final fresh = [
+        for (final cue in imported)
+          CaptionCue(
+            id: 'cue-${++_cueCounter}',
+            start: cue.start,
+            end: cue.end,
+            text: cue.text,
+          ),
+      ];
+      if (mode == 'replace') _cues.clear();
+      _cues.addAll(fresh);
+      _cues.sort((a, b) => a.start.compareTo(b.start));
+      _captionImportStatus =
+          'Imported ${fresh.length} SRT cues '
+          '(${mode == 'replace' ? 'replaced' : 'appended'}). '
+          'Total ${_cues.length} cues.';
+    });
+    _recordHistory();
+    _refreshSrt();
+    _refreshExportPlan();
+    _snack(_captionImportStatus!);
   }
 
   void _addCue() {
@@ -4668,19 +4937,16 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _exportPanel() {
-    final settings = settingsFor(
-      _aspect,
-      _exportHeight,
-      fps: _exportFps,
-      fitMode: _fitMode,
-    );
+    final settings = _settings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Export', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         Text(
-          'Aspect: ${_aspect.label} · Resolution: ${settings.width}×${settings.height} · ${settings.fps} fps · ${settings.videoBitrateKbps} kbps',
+          'Aspect: ${_aspect.label} · ${settings.width}×${settings.height} '
+          '· ${settings.fps} fps · '
+          '~${(settings.videoBitrateKbps / 1000).toStringAsFixed(1)} Mbps',
         ),
         const SizedBox(height: 12),
         const Text('Presets — one tap'),
@@ -4707,33 +4973,33 @@ class _EditorScreenState extends State<EditorScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        const Text('Resolution'),
+        const Text('Resolution (actual frame size)'),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final tier in ExportResolutionTier.values)
+            for (final h in [720, 1080, 1920, 2160])
               ChoiceChip(
-                label: Text('${tier.label} · ${tier.sizeLabelFor(_aspect)}'),
-                selected: _exportHeight == tier.heightFor(_aspect),
+                key: Key('export-height-$h'),
+                label: Text(() {
+                  final tier = settingsFor(_aspect, h, fps: _exportFps);
+                  return '${tier.width}×${tier.height}';
+                }()),
+                selected: _exportHeight == h,
                 onSelected: (_) {
-                  setState(() => _exportHeight = tier.heightFor(_aspect));
+                  setState(() => _exportHeight = h);
                   _recordHistory();
                   _refreshExportPlan();
                 },
               ),
           ],
         ),
-        if (ExportResolutionTier.fromHeight(_aspect, _exportHeight) ==
-            ExportResolutionTier.uhd4k) ...[
-          const SizedBox(height: 6),
-          const Text(
-            '4K is device-dependent and not phone-proven yet: much '
-            'slower export, more heat/battery and a large file. It '
-            'does not add detail beyond your source clips.',
-          ),
-        ],
+        const Text(
+          '2160 is the 4K-height tier (3840×2160 at 16:9). Labels '
+          'show the real frame size for the chosen aspect; bitrate '
+          'auto-scales with size × fps.',
+        ),
         const SizedBox(height: 12),
         const Text('Frame rate'),
         const SizedBox(height: 6),
@@ -4741,26 +5007,19 @@ class _EditorScreenState extends State<EditorScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final fps in exportFpsOptions)
+            for (final f in exportFpsChoices)
               ChoiceChip(
-                label: Text('$fps fps'),
-                selected: _exportFps == fps,
+                key: Key('export-fps-$f'),
+                label: Text('$f fps'),
+                selected: _exportFps == f,
                 onSelected: (_) {
-                  setState(() => _exportFps = fps);
+                  setState(() => _exportFps = f);
                   _recordHistory();
                   _refreshExportPlan();
                 },
               ),
           ],
         ),
-        if (_exportFps == 60) ...[
-          const SizedBox(height: 6),
-          const Text(
-            '60 fps is device-dependent and not phone-proven yet: '
-            'export takes longer and uses more battery; it only '
-            'looks smoother if your source clips are 60 fps.',
-          ),
-        ],
         const SizedBox(height: 12),
         const Text('Frame fill'),
         const SizedBox(height: 6),
@@ -4778,6 +5037,155 @@ class _EditorScreenState extends State<EditorScreen> {
                 },
               ),
           ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Audio EQ (final mix, export)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final eq in AudioEqPreset.values)
+              ChoiceChip(
+                key: Key('export-eq-${eq.name}'),
+                label: Text(eq.label),
+                selected: _audioEq == eq,
+                onSelected: (_) {
+                  setState(() => _audioEq = eq);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        SwitchListTile(
+          key: const Key('export-loudnorm'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Normalize loudness'),
+          subtitle: const Text(
+            'Single-pass loudnorm to -14 LUFS / -1.5 dBTP in '
+            'export (approximation of two-pass measured loudnorm).',
+          ),
+          value: _loudnorm,
+          onChanged: (v) {
+            setState(() => _loudnorm = v);
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const SizedBox(height: 12),
+        const Text('Picture-in-picture overlay (export)'),
+        const SizedBox(height: 6),
+        TextFormField(
+          key: ValueKey('overlay-path-$_pathFieldEpoch'),
+          initialValue: _overlayPath,
+          decoration: const InputDecoration(
+            labelText: 'Overlay image/video path',
+            hintText: 'Empty = no overlay',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onChanged: (v) => _overlayPath = v,
+          onFieldSubmitted: (_) {
+            setState(() => _overlayPath = _overlayPath.trim());
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('overlay-pick-photo'),
+              onPressed: _importing ? null : () => _pickOverlay(photo: true),
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Pick photo'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('overlay-pick-video'),
+              onPressed: _importing ? null : () => _pickOverlay(photo: false),
+              icon: const Icon(Icons.movie_outlined),
+              label: const Text('Pick video'),
+            ),
+            if (_overlayPath.trim().isNotEmpty)
+              OutlinedButton.icon(
+                key: const Key('overlay-clear'),
+                onPressed: () {
+                  setState(() {
+                    _overlayPath = '';
+                    _pathFieldEpoch++;
+                  });
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+                icon: const Icon(Icons.clear),
+                label: const Text('Clear'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final pos in OverlayPosition.values)
+              ChoiceChip(
+                key: Key('overlay-pos-${pos.name}'),
+                label: Text(pos.label),
+                selected: _overlayPosition == pos,
+                onSelected: (_) {
+                  setState(() => _overlayPosition = pos);
+                  _recordHistory();
+                  _refreshExportPlan();
+                },
+              ),
+          ],
+        ),
+        Text('Overlay size: ${(_overlayScale * 100).round()}% of frame width'),
+        Slider(
+          key: const Key('overlay-scale-slider'),
+          value: cleanOverlayScale(_overlayScale),
+          min: 0.15,
+          max: 0.5,
+          divisions: 35,
+          onChanged: (v) => setState(() => _overlayScale = v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        Text('Overlay start: ${_fmt(_overlayStart)}s'),
+        Slider(
+          key: const Key('overlay-start-slider'),
+          value: _overlayStart.clamp(0, _total > 0 ? _total : 1).toDouble(),
+          max: _total > 0 ? _total : 1,
+          onChanged: (v) => setState(() => _overlayStart = v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        Text(
+          _overlayDuration <= 0
+              ? 'Overlay length: to end'
+              : 'Overlay length: ${_fmt(_overlayDuration)}s',
+        ),
+        Slider(
+          key: const Key('overlay-duration-slider'),
+          value: _overlayDuration.clamp(0, _total > 0 ? _total : 1).toDouble(),
+          max: _total > 0 ? _total : 1,
+          onChanged: (v) => setState(() => _overlayDuration = v < 0.05 ? 0 : v),
+          onChangeEnd: (_) {
+            _recordHistory();
+            _refreshExportPlan();
+          },
+        ),
+        const Text(
+          'Image loops; video loops and plays from its start '
+          'inside the window. Overlay audio is not mixed and '
+          'preview does not show PIP — export renders it.',
         ),
         const SizedBox(height: 12),
         SwitchListTile(

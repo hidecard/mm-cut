@@ -211,3 +211,19 @@ possible); AI panels never fake a result.
   never silently dropped.
 - ⚠️ Phone test + Android keystore still owed; MSIX self-signed
   experimental; voice clone not faked.
+
+## v0.8.0 (2026-12-27)
+
+- ✅ UI/UX responsive refresh: CapCut-like home (hero CTA →
+  templates rail → projects → AI/updates), project-name editor
+  top bar (undo+redo always, labelled Export >=360px),
+  decluttered phone timeline (Add/Split/Delete + labelled
+  overflow) and panels (clip controls first, templates
+  collapsed, export summary CTA, FFmpeg plan under Advanced),
+  shared breakpoints 320/600/900/1200, panel width
+  300/360/400, help/diagnostics width caps.
+- ✅ No-overflow verified 320/360/390/landscape/tablet/desktop,
+  light+dark, text scale 1.0/1.3; golden screenshots
+  regenerated incl. 320px home + editor.
+- ⚠️ No new features; phone test + Android keystore still
+  owed; MSIX self-signed experimental; voice clone not faked.

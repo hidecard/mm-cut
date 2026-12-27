@@ -43,7 +43,7 @@ void main() {
     });
 
     test('fps reaches the export args', () {
-      final args = LocalCoreService().exportPlan(
+      final args = const LocalCoreService().exportPlan(
         [_clip()],
         settingsFor(AspectPreset.wide, 2160, fps: 60),
         'out.mp4',

@@ -7,122 +7,95 @@ import 'package:mm_cut/core/models.dart';
 import 'package:mm_cut/core/project_file.dart';
 
 void main() {
-  group('ExportResolutionTier', () {
-    test('tier labels mean the same short side in every aspect', () {
-      final cases = <(AspectPreset, ExportResolutionTier, int, int)>[
-        (AspectPreset.vertical, ExportResolutionTier.hd720, 720, 1280),
-        (AspectPreset.vertical, ExportResolutionTier.fullHd, 1080, 1920),
-        (AspectPreset.vertical, ExportResolutionTier.uhd4k, 2160, 3840),
-        (AspectPreset.wide, ExportResolutionTier.hd720, 1280, 720),
-        (AspectPreset.wide, ExportResolutionTier.fullHd, 1920, 1080),
-        (AspectPreset.wide, ExportResolutionTier.uhd4k, 3840, 2160),
-        (AspectPreset.square, ExportResolutionTier.hd720, 720, 720),
-        (AspectPreset.square, ExportResolutionTier.fullHd, 1080, 1080),
-        (AspectPreset.square, ExportResolutionTier.uhd4k, 2160, 2160),
+  group('v0.7 export resolution / fps API', () {
+    test('fps choices and clamp', () {
+      expect(exportFpsChoices, [24, 30, 60]);
+      expect(cleanExportFps(0), 1);
+      expect(cleanExportFps(24), 24);
+      expect(cleanExportFps(60), 60);
+      expect(cleanExportFps(999), 120);
+    });
+
+    test('short-side heights mean the same in every aspect', () {
+      final cases = <(AspectPreset, int, int, int)>[
+        (AspectPreset.vertical, 720, 720, 1280),
+        (AspectPreset.vertical, 1080, 1080, 1920),
+        (AspectPreset.vertical, 2160, 2160, 3840),
+        (AspectPreset.wide, 720, 1280, 720),
+        (AspectPreset.wide, 1080, 1920, 1080),
+        (AspectPreset.wide, 2160, 3840, 2160),
+        (AspectPreset.square, 720, 720, 720),
+        (AspectPreset.square, 1080, 1080, 1080),
+        (AspectPreset.square, 2160, 2160, 2160),
       ];
-      for (final (aspect, tier, width, height) in cases) {
-        final settings = settingsFor(aspect, tier.heightFor(aspect));
-        expect(settings.width, width, reason: '${aspect.label} ${tier.label}');
-        expect(
-          settings.height,
-          height,
-          reason: '${aspect.label} ${tier.label}',
-        );
-        expect(tier.sizeLabelFor(aspect), '$width×$height');
-        expect(ExportResolutionTier.fromHeight(aspect, height), tier);
+      for (final (aspect, shortSide, width, height) in cases) {
+        final settings = settingsFor(aspect, shortSide);
+        expect(settings.width, width, reason: '${aspect.label} $shortSide');
+        expect(settings.height, height, reason: '${aspect.label} $shortSide');
       }
     });
+  });
 
-    test('legacy height-based values match no tier (no fake selection)', () {
-      // Old chips stored raw heights: 1920 in 16:9 was 3412×1920.
-      expect(ExportResolutionTier.fromHeight(AspectPreset.wide, 1920), isNull);
-      expect(
-        ExportResolutionTier.fromHeight(AspectPreset.vertical, 1080),
-        isNull,
+  group('export fps plumbing', () {
+    test('old projects default to 30 fps', () {
+      final project = ProjectFile.decode(
+        jsonEncode({'version': 1, 'name': 'old', 'clips': []}),
       );
-      expect(
-        ExportResolutionTier.fromHeight(AspectPreset.vertical, 720),
-        isNull,
+      expect(project.exportFps, 30);
+    });
+
+    test('exportFps round-trips through project JSON', () {
+      final project = Project.empty(name: 'x')..exportFps = 60;
+      final decoded = ProjectFile.decode(ProjectFile.encode(project));
+      expect(decoded.exportFps, 60);
+    });
+
+    test('fps reaches the export plan and caps the bitrate', () {
+      final plan = const DartCoreService().exportPlan(
+        Project.empty(name: 'x')..exportFps = 60,
+        aspect: AspectPreset.wide,
+        height: 2160,
       );
+      expect(plan.fps, 60);
+      expect(plan.width, 3840);
+      expect(plan.height, 2160);
+      expect(plan.videoBitrateKbps, 45000);
+    });
+
+    test('4K30 keeps its existing bitrate', () {
+      final plan = const DartCoreService().exportPlan(
+        Project.empty(name: 'x'),
+        aspect: AspectPreset.wide,
+        height: 2160,
+      );
+      expect(plan.fps, 30);
+      expect(plan.videoBitrateKbps, 32000);
+    });
+
+    test('executor emits -r only when fps is set', () {
+      ExportPlan plan(int? fps) => ExportPlan(
+            width: 1080,
+            height: 1920,
+            videoBitrateKbps: 10000,
+            fps: fps,
+          );
+      expect(ExportExecutor.exportArgs(plan(60), 'in.mp4', 'out.mp4'),
+          containsAllInOrder(['-r', '60']));
+      expect(ExportExecutor.exportArgs(plan(null), 'in.mp4', 'out.mp4'),
+          isNot(contains('-r')));
     });
   });
 
-  group('settingsFor fps + bitrate', () {
-    test('default stays the proven 1080×1920@30, 8000 kbps', () {
-      final s = settingsFor(AspectPreset.vertical, 1920);
-      expect(s.fps, 30);
-      expect(s.videoBitrateKbps, 8000);
-      expect(s.watermark, isFalse);
-    });
-
-    test('fps picker values pass through; bitrate scales up only', () {
-      final hd60 = settingsFor(AspectPreset.vertical, 1920, fps: 60);
-      expect(hd60.fps, 60);
-      expect(hd60.videoBitrateKbps, 16000);
-
-      final film = settingsFor(AspectPreset.wide, 1080, fps: 24);
-      expect(film.fps, 24);
-      expect(film.videoBitrateKbps, 8000); // never below baseline
-
-      final uhd30 = settingsFor(
-        AspectPreset.wide,
-        ExportResolutionTier.uhd4k.heightFor(AspectPreset.wide),
+  group('vertical 4K export guard', () {
+    test('vertical 2160-wide plan is really 2160x3840', () {
+      final plan = const DartCoreService().exportPlan(
+        Project.empty(name: 'x')..exportFps = 60,
+        aspect: AspectPreset.vertical,
+        height: 3840,
       );
-      expect((uhd30.width, uhd30.height), (3840, 2160));
-      expect(uhd30.videoBitrateKbps, 32000);
-
-      final uhd60 = settingsFor(
-        AspectPreset.vertical,
-        ExportResolutionTier.uhd4k.heightFor(AspectPreset.vertical),
-        fps: 60,
-      );
-      expect((uhd60.width, uhd60.height), (2160, 3840));
-      expect(uhd60.videoBitrateKbps, 45000); // capped
-    });
-  });
-
-  group('export plan carries fps + 4K dimensions', () {
-    const core = LocalCoreService();
-    final clips = [
-      Clip(id: 'a', name: 'A', sourcePath: 'demo://a', sourceDuration: 10),
-    ];
-
-    test('4K60 plan: scale + fps filter + bitrate args', () {
-      final settings = settingsFor(
-        AspectPreset.wide,
-        ExportResolutionTier.uhd4k.heightFor(AspectPreset.wide),
-        fps: 60,
-      );
-      final plan = core.exportPlan(clips, settings, 'out.mp4').join(' ');
-      expect(plan, contains('scale=3840:2160'));
-      expect(plan, contains('fps=60'));
-      expect(plan, contains('-b:v 45000k'));
-      expect(plan, contains('libx264'));
-    });
-
-    test('24 fps plan', () {
-      final settings = settingsFor(AspectPreset.vertical, 1920, fps: 24);
-      final plan = core.exportPlan(clips, settings, 'out.mp4').join(' ');
-      expect(plan, contains('scale=1080:1920'));
-      expect(plan, contains('fps=24'));
-    });
-  });
-
-  group('project file exportFps', () {
-    test('round-trips 60; legacy files without the key default to 30', () {
-      final project = MmCutProject(
-        clips: const [],
-        cues: const [],
-        exportFps: 60,
-      );
-      expect(MmCutProject.decode(project.encode()).exportFps, 60);
-      expect(project.copy().exportFps, 60);
-
-      final legacy = project.toJson()..remove('exportFps');
-      expect(MmCutProject.decode(jsonEncode(legacy)).exportFps, 30);
-
-      final bogus = project.toJson()..['exportFps'] = 999;
-      expect(MmCutProject.decode(jsonEncode(bogus)).exportFps, 30);
+      expect(plan.width, 2160);
+      expect(plan.height, 3840);
+      expect(plan.fps, 60);
     });
   });
 }

@@ -1,14 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_cut/core/core_service.dart';
+import 'package:mm_cut/core/export_executor.dart';
 import 'package:mm_cut/core/models.dart';
 
 Clip _clip() => Clip(
       id: 'c1',
-      path: '/tmp/in.mp4',
+      sourcePath: '/tmp/in.mp4',
       name: 'in.mp4',
-      startMs: 0,
-      endMs: 4000,
-      sourceDurationMs: 4000,
+      sourceDuration: 10,
     );
 
 void main() {

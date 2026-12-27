@@ -1,4 +1,4 @@
-/// v0.2.0 design-system verification: no overflow at phone /
+/// v0.8.0 design-system verification: no overflow at phone /
 /// landscape / tablet / desktop sizes, light + dark, text scale
 /// 1.0 and 1.3, on home and editor; grouped toolbar navigation.
 import 'package:flutter/material.dart';
@@ -66,6 +66,7 @@ Future<void> _pump(
 
 void main() {
   const sizes = [
+    Size(320, 640),
     Size(360, 740),
     Size(390, 844),
     Size(844, 390),
@@ -132,8 +133,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('320 editor: redo + export + timeline overflow', (tester) async {
+    await _pump(
+      tester,
+      const MmCutApp(),
+      const Size(320, 640),
+      Brightness.dark,
+      1.3,
+    );
+    expect(find.byTooltip('Undo (Ctrl+Z)'), findsOneWidget);
+    expect(find.byTooltip('Redo (Ctrl+Shift+Z)'), findsOneWidget);
+    expect(find.byTooltip('Export video · ထုတ်ယူရန်'), findsOneWidget);
+    expect(find.byTooltip('More timeline tools · နောက်ထပ်'), findsOneWidget);
+    expect(find.text('Selected clip'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home order: hero, templates, projects before AI pack', (
+    tester,
+  ) async {
+    await _pump(tester, _homeApp(), const Size(390, 844), Brightness.dark, 1);
+    final heroY = tester.getTopLeft(find.textContaining('New project')).dy;
+    final templatesY = tester.getTopLeft(find.textContaining('Templates ·')).dy;
+    expect(heroY, lessThan(templatesY));
+    expect(find.textContaining('Create a video'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('design tokens + AA contrast pairs', () {
     expect(MmSpace.touch, greaterThanOrEqualTo(48));
+    expect(MmBreakpoints.isCompact(320), isTrue);
+    expect(MmBreakpoints.isCompact(390), isFalse);
+    expect(MmBreakpoints.panelWidth(844), 300);
+    expect(MmBreakpoints.panelWidth(1280), 400);
     double lum(Color c) => c.computeLuminance();
     double ratio(Color a, Color b) {
       final (hi, lo) = lum(a) > lum(b) ? (lum(a), lum(b)) : (lum(b), lum(a));

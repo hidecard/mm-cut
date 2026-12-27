@@ -347,25 +347,32 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            const Flexible(
+            Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  const Text(
                     'Mm Cut',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       height: 1.1,
                     ),
-                  ),
-                  Text(
-                    'Free · On-device · No watermark',
-                    style: TextStyle(fontSize: 11, height: 1.2),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (!MmBreakpoints.isCompact(width))
+                    Text(
+                      'Free · No watermark',
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.2,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
             ),
@@ -430,25 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _updateBanner(_update!),
                           const SizedBox(height: MmSpace.md),
                         ],
-                        FilledButton.icon(
-                          onPressed: _creating ? null : () => _newProject(),
-                          icon: const Icon(Icons.add, size: 22),
-                          label: const Text(
-                            'New project · ပရောဂျက် အသစ်',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(56),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                        ),
+                        _heroCard(width),
                         if (!widget.library.isAvailable) ...[
                           const SizedBox(height: 10),
                           Text(
@@ -459,32 +448,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             textAlign: TextAlign.center,
                           ),
                         ],
-                        const SizedBox(height: 16),
-                        AiPackCard(modelManager: widget.modelManager),
-                        if (widget.updateChecker != null &&
-                            _updateCheckEnabled != null)
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: const Text(
-                              'Check for updates · update စစ်ရန်',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            subtitle: const Text(
-                              'Mm Cut $appVersion · GitHub latest release',
-                              style: TextStyle(fontSize: 11),
-                            ),
-                            value: _updateCheckEnabled!,
-                            onChanged: (v) async {
-                              setState(() => _updateCheckEnabled = v);
-                              await widget.updateChecker!.settings.setEnabled(
-                                v,
-                              );
-                              if (!v && mounted) {
-                                setState(() => _update = null);
-                              }
-                            },
-                          ),
                         const SizedBox(height: MmSpace.xl),
                         const MmSectionHeader(
                           icon: Icons.dashboard_customize_outlined,
@@ -497,7 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         TextField(
                           key: const Key('template-search'),
                           decoration: const InputDecoration(
-                            hintText: 'Search templates… food, travel, မွေးနေ့',
+                            hintText: 'Search templates · ပုံစံ ရှာရန်',
                             prefixIcon: Icon(Icons.search),
                             border: OutlineInputBorder(),
                             isDense: true,
@@ -524,16 +487,18 @@ class _HomeScreenState extends State<HomeScreen> {
                               );
                             }
                             return SizedBox(
-                              height: MediaQuery.textScalerOf(
-                                context,
-                              ).scale(156),
+                              height:
+                                  136 +
+                                  MediaQuery.textScalerOf(context).scale(36),
                               child: ListView.separated(
                                 scrollDirection: Axis.horizontal,
                                 itemCount: shown.length,
                                 separatorBuilder: (_, _) =>
                                     const SizedBox(width: MmSpace.md),
                                 itemBuilder: (context, i) => SizedBox(
-                                  width: 168,
+                                  width: MmBreakpoints.isCompact(width)
+                                      ? 148
+                                      : 172,
                                   child: _templateCard(shown[i]),
                                 ),
                               ),
@@ -623,10 +588,122 @@ class _HomeScreenState extends State<HomeScreen> {
                             _projectTile(entry),
                             const SizedBox(height: 10),
                           ],
+                        const SizedBox(height: MmSpace.xl),
+                        const MmSectionHeader(
+                          icon: Icons.auto_awesome_outlined,
+                          title: 'AI & updates · AI နှင့် update',
+                          subtitle:
+                              'One-time model download, then offline. '
+                              'Updates are optional and fail-silent.',
+                        ),
+                        const SizedBox(height: MmSpace.md),
+                        AiPackCard(modelManager: widget.modelManager),
+                        if (widget.updateChecker != null &&
+                            _updateCheckEnabled != null)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text(
+                              'Check for updates · update စစ်ရန်',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                            subtitle: const Text(
+                              'Mm Cut $appVersion · GitHub latest release',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                            value: _updateCheckEnabled!,
+                            onChanged: (v) async {
+                              setState(() => _updateCheckEnabled = v);
+                              await widget.updateChecker!.settings.setEnabled(
+                                v,
+                              );
+                              if (!v && mounted) {
+                                setState(() => _update = null);
+                              }
+                            },
+                          ),
                       ],
                     ),
                   ),
                 ),
+              ],
+            ),
+    );
+  }
+
+  /// CapCut-style hero: one big New project CTA. On wide windows
+  /// the copy and button sit side by side; on phones stacked so
+  /// the button stays full-width and thumb-sized (>=56).
+  Widget _heroCard(double width) {
+    final scheme = Theme.of(context).colorScheme;
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Create a video · ဖန်တီးရန်',
+          style: Theme.of(context).textTheme.titleLarge,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: MmSpace.xs),
+        Text(
+          'Trim, captions, AI voice — free, on-device, no watermark.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final button = FilledButton.icon(
+      onPressed: _creating ? null : () => _newProject(),
+      icon: _creating
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : const Icon(Icons.add, size: 24),
+      label: Text(
+        width < MmBreakpoints.compact
+            ? 'New project · အသစ်'
+            : 'New project · ပရောဂျက် အသစ်',
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(60),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MmRadius.lg),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(MmSpace.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [scheme.primaryContainer, scheme.secondaryContainer],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(MmRadius.xl),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: width >= MmBreakpoints.medium
+          ? Row(
+              children: [
+                Expanded(child: copy),
+                const SizedBox(width: MmSpace.lg),
+                SizedBox(width: 300, child: button),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                copy,
+                const SizedBox(height: MmSpace.md),
+                button,
               ],
             ),
     );
@@ -730,12 +807,27 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                _templateIcons[template.id] ?? Icons.dashboard_customize,
-                color: scheme.primary,
-                size: 26,
+              Container(
+                height: 38,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      scheme.primaryContainer,
+                      scheme.secondaryContainer,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(MmRadius.md),
+                ),
+                child: Icon(
+                  _templateIcons[template.id] ?? Icons.dashboard_customize,
+                  color: scheme.primary,
+                  size: 28,
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MmSpace.sm),
               Text(
                 template.label,
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -790,31 +882,58 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: FutureBuilder<Uint8List?>(
-                    future: _thumbnailFor(entry),
-                    builder: (context, snapshot) {
-                      final bytes = snapshot.data;
-                      if (bytes != null && bytes.isNotEmpty) {
-                        return Image.memory(bytes, fit: BoxFit.cover);
-                      }
-                      return Container(
-                        color: scheme.primaryContainer,
-                        child: Icon(
-                          entry.clipCount == 0
-                              ? Icons.movie_outlined
-                              : Icons.play_circle_outline,
-                          color: scheme.onPrimaryContainer,
-                          size: 30,
-                        ),
-                      );
-                    },
+              Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: FutureBuilder<Uint8List?>(
+                        future: _thumbnailFor(entry),
+                        builder: (context, snapshot) {
+                          final bytes = snapshot.data;
+                          if (bytes != null && bytes.isNotEmpty) {
+                            return Image.memory(bytes, fit: BoxFit.cover);
+                          }
+                          return Container(
+                            color: scheme.primaryContainer,
+                            child: Icon(
+                              entry.clipCount == 0
+                                  ? Icons.movie_outlined
+                                  : Icons.play_circle_outline,
+                              color: scheme.onPrimaryContainer,
+                              size: 30,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                ),
+                  if (entry.durationSeconds > 0)
+                    Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          _fmtDuration(entry.durationSeconds),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(width: 14),
               Expanded(

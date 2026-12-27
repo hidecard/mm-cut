@@ -1,4 +1,4 @@
-/// Mm Cut design system (v0.2.0).
+/// Mm Cut design system (v0.8.0 responsive refresh).
 ///
 /// One source for spacing, radius, touch targets and the shared
 /// building blocks every screen uses (section header, tool button,
@@ -25,6 +25,24 @@ abstract final class MmSpace {
 
   /// Page gutter: 16 on phones, 24 on wider windows.
   static double gutter(double width) => width >= 760 ? xl : lg;
+}
+
+/// Responsive breakpoints (logical px). Phone portrait is the
+/// CapCut layout (preview / timeline / bottom tool bar); at
+/// [expanded] the editor switches to rail + side panel, and
+/// landscape phones (wide, short) use that layout too.
+abstract final class MmBreakpoints {
+  static const compact = 360.0; // smallest phones (320-359)
+  static const medium = 600.0; // large phone / small tablet
+  static const expanded = 900.0; // tablet landscape / desktop
+  static const large = 1200.0; // wide desktop
+  static bool isCompact(double w) => w < compact;
+  static bool isPhone(double w) => w < medium;
+  static bool isExpanded(double w) => w >= expanded;
+
+  /// Editor side-panel width: never starves the preview.
+  static double panelWidth(double w) =>
+      w < expanded ? 300 : (w < large ? 360 : 400);
 }
 
 /// Radius scale.
@@ -138,7 +156,7 @@ class MmToolButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minWidth: MmSpace.touch,
-              minHeight: 60,
+              minHeight: 62,
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -162,19 +180,26 @@ class MmToolButton extends StatelessWidget {
                     ),
                     child: Icon(icon, size: 22, color: fg),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: MmType.label,
-                      height: 1.35,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: fg,
-                      fontFamilyFallback: const ['Noto Sans Myanmar'],
+                  if (label.isNotEmpty) const SizedBox(height: 2),
+                  if (label.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: MmType.label,
+                          height: 1.35,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: fg,
+                          fontFamilyFallback: const ['Noto Sans Myanmar'],
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -336,6 +361,81 @@ class MmProgressRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Highlight card for the one thing that matters on a panel
+/// (export summary, AI model status): icon + title + body +
+/// optional full-width action. Keeps panels scannable instead
+/// of a wall of equal-weight text.
+class MmSummaryCard extends StatelessWidget {
+  const MmSummaryCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.action,
+  });
+  final IconData icon;
+  final String title;
+  final String body;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(MmSpace.lg),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: MmRadius.card,
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: scheme.primary, size: 22),
+              const SizedBox(width: MmSpace.sm),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: MmSpace.sm),
+          Text(
+            body,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (action != null) ...[const SizedBox(height: MmSpace.md), action!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Bottom-sheet drag handle (phone tool panel / help).
+class MmDragHandle extends StatelessWidget {
+  const MmDragHandle({super.key});
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 44,
+      height: 5,
+      margin: const EdgeInsets.only(top: MmSpace.sm, bottom: MmSpace.xs),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.outline,
+        borderRadius: BorderRadius.circular(MmRadius.pill),
+      ),
+    ),
+  );
 }
 
 /// Shared snackbar: floating, inset, close icon, max 4 lines.

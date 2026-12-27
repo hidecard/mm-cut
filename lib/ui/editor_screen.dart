@@ -940,7 +940,32 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _templateChips() {
+  Widget _templateChips({bool collapsed = false}) {
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final t in projectTemplates)
+          ActionChip(
+            avatar: const Icon(Icons.dashboard_customize, size: 16),
+            label: Text(t.label),
+            onPressed: () => _applyTemplate(t),
+          ),
+      ],
+    );
+    if (collapsed) {
+      // CapCut order: selected-clip controls first, templates are
+      // one tap away instead of burying trim/speed below the fold.
+      return ExpansionTile(
+        leading: const Icon(Icons.dashboard_customize_outlined),
+        title: const Text('Templates · ပုံစံများ'),
+        subtitle: const Text('One tap: aspect, captions, look + music'),
+        children: [
+          Align(alignment: Alignment.centerLeft, child: chips),
+          const SizedBox(height: MmSpace.sm),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -949,18 +974,7 @@ class _EditorScreenState extends State<EditorScreen> {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final t in projectTemplates)
-              ActionChip(
-                avatar: const Icon(Icons.dashboard_customize, size: 16),
-                label: Text(t.label),
-                onPressed: () => _applyTemplate(t),
-              ),
-          ],
-        ),
+        chips,
         const SizedBox(height: 16),
       ],
     );
@@ -1390,7 +1404,8 @@ class _EditorScreenState extends State<EditorScreen> {
     // Landscape phones get the side-by-side layout too; a short portrait
     // window scrolls instead of overflowing.
     final isDesktop =
-        size.width >= 900 || (size.width >= 640 && size.height < 560);
+        size.width >= MmBreakpoints.expanded ||
+        (size.width >= 640 && size.height < 560);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
@@ -1449,30 +1464,38 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                 if (size.width >= 600) const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Mm Cut',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        height: 1.1,
-                      ),
-                    ),
-                    if (size.width >= 1000)
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        widget.projectName ??
-                            'Untitled project · Free · On-device',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                        widget.projectName ?? 'Mm Cut',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                  ],
+                      if (size.width >= 1000)
+                        Text(
+                          widget.projectName == null
+                              ? 'Untitled project · Free · On-device'
+                              : 'Mm Cut · Free · On-device',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1482,12 +1505,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 onPressed: _history.canUndo ? _undo : null,
                 icon: const Icon(Icons.undo),
               ),
-              if (size.width >= 480)
-                IconButton(
-                  tooltip: 'Redo (Ctrl+Shift+Z)',
-                  onPressed: _history.canRedo ? _redo : null,
-                  icon: const Icon(Icons.redo),
-                ),
+              IconButton(
+                tooltip: 'Redo (Ctrl+Shift+Z)',
+                onPressed: _history.canRedo ? _redo : null,
+                icon: const Icon(Icons.redo),
+              ),
               if (size.width >= 900) ...[
                 IconButton(
                   tooltip: 'Open project (.mmcut.json)',
@@ -1511,22 +1533,28 @@ class _EditorScreenState extends State<EditorScreen> {
                       : Icons.dark_mode_outlined,
                 ),
               ),
-              const SizedBox(width: 4),
-              FilledButton.icon(
-                onPressed: () => _selectTool(EditorTool.export),
-                icon: const Icon(Icons.ios_share, size: 18),
-                label: Text(
-                  size.width < 400
-                      ? ''
-                      : (size.width < 600 ? 'Export' : 'Export video'),
-                ),
-                style: FilledButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: size.width < 600 ? 10 : 18,
+              const SizedBox(width: 2),
+              Tooltip(
+                message: 'Export video · ထုတ်ယူရန်',
+                child: FilledButton.icon(
+                  onPressed: () => _selectTool(EditorTool.export),
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  label: Text(
+                    size.width < MmBreakpoints.compact
+                        ? ''
+                        : (size.width < 600 ? 'Export' : 'Export video'),
+                  ),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(MmSpace.touch, MmSpace.touch),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: size.width < MmBreakpoints.compact
+                          ? 6
+                          : (size.width < 600 ? 12 : 18),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: size.width < MmBreakpoints.compact ? 6 : 12),
             ],
           ),
           body: Column(
@@ -1641,7 +1669,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final scheme = Theme.of(context).colorScheme;
     final short = MediaQuery.sizeOf(context).height < 560;
     return Container(
-      width: short ? 64 : 84,
+      width: short ? 64 : 88,
       color: scheme.surfaceContainerLow,
       child: SingleChildScrollView(
         child: Column(
@@ -1679,7 +1707,9 @@ class _EditorScreenState extends State<EditorScreen> {
               const VerticalDivider(width: 1),
               Expanded(flex: 3, child: _previewArea()),
               SizedBox(
-                width: MediaQuery.sizeOf(context).width < 900 ? 320 : 380,
+                width: MmBreakpoints.panelWidth(
+                  MediaQuery.sizeOf(context).width,
+                ),
                 child: _toolPanel(),
               ),
             ],
@@ -1704,15 +1734,16 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _phoneLayout() {
     final height = MediaQuery.sizeOf(context).height;
-    // CapCut-like: preview is the hero (~42% of screen height),
-    // timeline compact in the middle, tool panel gets the whole
-    // remaining lower section with its own scroll (never squeezed
-    // into a fixed strip) and can be closed to enlarge preview.
+    // CapCut-like: preview is the hero, timeline compact in the
+    // middle, tool panel (bottom sheet) gets the remaining lower
+    // section with its own scroll and can be closed / swiped down
+    // to enlarge the preview. Preview share shrinks a little vs
+    // v0.7 so the sheet shows more than 2 rows on small phones.
     return Column(
       children: [
         if (_panelOpen)
           SizedBox(
-            height: (height * 0.42).clamp(280.0, 430.0),
+            height: (height * 0.40).clamp(240.0, 420.0),
             child: _previewArea(),
           )
         else
@@ -1842,7 +1873,7 @@ class _EditorScreenState extends State<EditorScreen> {
             Positioned.fill(
               child: Padding(
                 // Keep caption/text inside frame clear of overlays.
-                padding: const EdgeInsets.only(top: 40, bottom: 54),
+                padding: const EdgeInsets.only(top: 44, bottom: 58),
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: _aspect.ratio,
@@ -1875,16 +1906,24 @@ class _EditorScreenState extends State<EditorScreen> {
                         ChoiceChip(
                           label: Text(preset.label),
                           selected: _aspect == preset,
-                          visualDensity: VisualDensity.compact,
-                          labelPadding: const EdgeInsets.symmetric(
-                            horizontal: 4,
+                          // Compact phones at textScale 1.3 overflowed
+                          // by 5px with the roomy padding; height
+                          // stays >=48 either way.
+                          labelPadding: EdgeInsets.symmetric(
+                            horizontal:
+                                MediaQuery.sizeOf(context).width <
+                                    MmBreakpoints.compact
+                                ? 2
+                                : 6,
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 2,
+                          padding: EdgeInsets.symmetric(
+                            horizontal:
+                                MediaQuery.sizeOf(context).width <
+                                    MmBreakpoints.compact
+                                ? 2
+                                : 6,
+                            vertical: 10,
                           ),
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
                           onSelected: (_) {
                             setState(() => _aspect = preset);
                             _recordHistory();
@@ -1938,7 +1977,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     children: [
                       IconButton(
                         tooltip: 'Back to start',
-                        visualDensity: VisualDensity.compact,
                         onPressed: () {
                           setState(() => _playhead = 0);
                           _syncPreviewPlayer();
@@ -1977,8 +2015,18 @@ class _EditorScreenState extends State<EditorScreen> {
   // ---------- Timeline ----------
   Widget _timeline({bool compact = false}) {
     final scheme = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
+    // Phone: only Add / Split / Delete inline (CapCut declutter);
+    // zoom + reorder move to a labelled overflow menu. Wide
+    // windows keep every tool inline.
+    final inlineTools = width >= MmBreakpoints.medium;
     return Container(
-      padding: EdgeInsets.fromLTRB(16, compact ? 2 : 8, 16, compact ? 6 : 12),
+      padding: EdgeInsets.fromLTRB(
+        width < MmBreakpoints.compact ? 10 : 16,
+        compact ? 2 : 8,
+        width < MmBreakpoints.compact ? 10 : 16,
+        compact ? 6 : 12,
+      ),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
@@ -2067,10 +2115,10 @@ class _EditorScreenState extends State<EditorScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.add, size: 18, color: scheme.onPrimary),
-                      if (MediaQuery.sizeOf(context).width >= 600) ...[
+                      if (width >= MmBreakpoints.compact) ...[
                         const SizedBox(width: 4),
                         Text(
-                          'Add clip',
+                          inlineTools ? 'Add clip' : 'Add',
                           style: TextStyle(
                             color: scheme.onPrimary,
                             fontWeight: FontWeight.w700,
@@ -2086,39 +2134,43 @@ class _EditorScreenState extends State<EditorScreen> {
                   minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
-                tooltip: 'Timeline zoom out',
-                onPressed: _timelineZoom <= 0.5
-                    ? null
-                    : () => setState(
-                        () =>
-                            _timelineZoom = (_timelineZoom / 1.4).clamp(0.5, 3),
-                      ),
-                icon: const Icon(Icons.zoom_out, size: 20),
-              ),
-              IconButton(
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: EdgeInsets.zero,
-                ),
-                tooltip: 'Timeline zoom in',
-                onPressed: _timelineZoom >= 3
-                    ? null
-                    : () => setState(
-                        () =>
-                            _timelineZoom = (_timelineZoom * 1.4).clamp(0.5, 3),
-                      ),
-                icon: const Icon(Icons.zoom_in, size: 20),
-              ),
-              IconButton(
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: EdgeInsets.zero,
-                ),
                 tooltip: 'Split at playhead',
                 onPressed: _split,
                 icon: const Icon(Icons.content_cut),
               ),
-              if (MediaQuery.sizeOf(context).width >= 400)
+              if (inlineTools) ...[
+                IconButton(
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                  ),
+                  tooltip: 'Timeline zoom out',
+                  onPressed: _timelineZoom <= 0.5
+                      ? null
+                      : () => setState(
+                          () => _timelineZoom = (_timelineZoom / 1.4).clamp(
+                            0.5,
+                            3,
+                          ),
+                        ),
+                  icon: const Icon(Icons.zoom_out, size: 20),
+                ),
+                IconButton(
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                  ),
+                  tooltip: 'Timeline zoom in',
+                  onPressed: _timelineZoom >= 3
+                      ? null
+                      : () => setState(
+                          () => _timelineZoom = (_timelineZoom * 1.4).clamp(
+                            0.5,
+                            3,
+                          ),
+                        ),
+                  icon: const Icon(Icons.zoom_in, size: 20),
+                ),
                 IconButton(
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
@@ -2128,7 +2180,6 @@ class _EditorScreenState extends State<EditorScreen> {
                   onPressed: () => _moveSelected(-1),
                   icon: const Icon(Icons.arrow_back),
                 ),
-              if (MediaQuery.sizeOf(context).width >= 400)
                 IconButton(
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
@@ -2137,6 +2188,67 @@ class _EditorScreenState extends State<EditorScreen> {
                   tooltip: 'Move clip right',
                   onPressed: () => _moveSelected(1),
                   icon: const Icon(Icons.arrow_forward),
+                ),
+              ] else
+                PopupMenuButton<String>(
+                  tooltip: 'More timeline tools · နောက်ထပ်',
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (v) {
+                    switch (v) {
+                      case 'zoom-out':
+                        setState(
+                          () => _timelineZoom = (_timelineZoom / 1.4).clamp(
+                            0.5,
+                            3,
+                          ),
+                        );
+                      case 'zoom-in':
+                        setState(
+                          () => _timelineZoom = (_timelineZoom * 1.4).clamp(
+                            0.5,
+                            3,
+                          ),
+                        );
+                      case 'move-left':
+                        _moveSelected(-1);
+                      case 'move-right':
+                        _moveSelected(1);
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'zoom-in',
+                      child: ListTile(
+                        leading: Icon(Icons.zoom_in),
+                        title: Text('Zoom in · ချဲ့ရန်'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'zoom-out',
+                      child: ListTile(
+                        leading: Icon(Icons.zoom_out),
+                        title: Text('Zoom out · ချုံ့ရန်'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'move-left',
+                      child: ListTile(
+                        leading: Icon(Icons.arrow_back),
+                        title: Text('Move clip left · ရှေ့သို့'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'move-right',
+                      child: ListTile(
+                        leading: Icon(Icons.arrow_forward),
+                        title: Text('Move clip right · နောက်သို့'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ],
                 ),
               IconButton(
                 style: IconButton.styleFrom(
@@ -2509,7 +2621,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final (title, subtitle) = switch (_tool) {
       EditorTool.edit => (
         'Clip editor',
-        'Trim, speed, filters, text & audio · ပြင်ဆင်ရန်',
+        'Trim, speed, filters & text · ပြင်ဆင်ရန်',
       ),
       EditorTool.captions => (
         'Text & captions',
@@ -2554,17 +2666,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   setState(() => _panelOpen = false);
                 }
               },
-              child: Center(
-                child: Container(
-                  width: 44,
-                  height: 5,
-                  margin: const EdgeInsets.only(top: MmSpace.sm),
-                  decoration: BoxDecoration(
-                    color: scheme.outline,
-                    borderRadius: BorderRadius.circular(MmRadius.pill),
-                  ),
-                ),
-              ),
+              child: const MmDragHandle(),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -2617,13 +2719,23 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               child: Wrap(
                 spacing: MmSpace.sm,
+                runSpacing: MmSpace.sm,
                 children: [
-                  for (final (tool, label) in const [
-                    (EditorTool.autoCaption, 'Auto Caption'),
-                    (EditorTool.aiRemove, 'AI Remove'),
-                    (EditorTool.aiVoice, 'AI Voice'),
+                  for (final (tool, label, icon) in const [
+                    (
+                      EditorTool.autoCaption,
+                      'Auto Caption',
+                      Icons.record_voice_over_outlined,
+                    ),
+                    (
+                      EditorTool.aiRemove,
+                      'AI Remove',
+                      Icons.auto_fix_high_outlined,
+                    ),
+                    (EditorTool.aiVoice, 'AI Voice', Icons.mic_outlined),
                   ])
                     ChoiceChip(
+                      avatar: Icon(icon, size: 18),
                       label: Text(label),
                       selected: _tool == tool,
                       onSelected: (_) {
@@ -2934,7 +3046,7 @@ class _EditorScreenState extends State<EditorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _templateChips(),
+        _templateChips(collapsed: true),
         Row(
           children: [
             Expanded(
@@ -3895,13 +4007,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    visualDensity: VisualDensity.compact,
                     tooltip: 'Edit cue',
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: () => _editCue(cue),
                   ),
                   IconButton(
-                    visualDensity: VisualDensity.compact,
                     tooltip: 'Delete cue',
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () {
@@ -4177,23 +4287,8 @@ class _EditorScreenState extends State<EditorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(switch (kind) {
-              AiJobKind.autoCaption => Icons.record_voice_over_outlined,
-              AiJobKind.backgroundRemove => Icons.auto_fix_high_outlined,
-              AiJobKind.aiVoice => Icons.mic_outlined,
-            }),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                job.title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+        // Panel header + sub-tabs already name this tool; go
+        // straight to honest model status (no duplicate title).
         Card(
           color: scheme.surfaceContainerHighest,
           child: Padding(
@@ -4941,15 +5036,27 @@ class _EditorScreenState extends State<EditorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Export', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
-        Text(
-          'Aspect: ${_aspect.label} · ${settings.width}×${settings.height} '
-          '· ${settings.fps} fps · '
-          '~${(settings.videoBitrateKbps / 1000).toStringAsFixed(1)} Mbps',
+        MmSummaryCard(
+          icon: Icons.ios_share,
+          title:
+              '${_aspect.label} · ${settings.width}×${settings.height} '
+              '· ${settings.fps} fps',
+          body:
+              '~${(settings.videoBitrateKbps / 1000).toStringAsFixed(1)} '
+              'Mbps · No watermark, ever · '
+              '${_fmt(_total)}s timeline. '
+              'ထုတ်ယူရန် အဆင်သင့်။',
+          action: FilledButton.icon(
+            onPressed: _exporting ? null : _runExport,
+            icon: const Icon(Icons.ios_share),
+            label: Text(_exporting ? 'Exporting…' : 'Export video'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        const Text('Presets — one tap'),
+        const SizedBox(height: MmSpace.lg),
+        const Text('Presets — one tap · အဆင်သင့် ပုံစံ'),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -5214,22 +5321,24 @@ class _EditorScreenState extends State<EditorScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Text(
-          'Export plan (FFmpeg, generated by the core)',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 4),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: SelectableText(
-            _exportPlanText,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-          ),
+        ExpansionTile(
+          leading: const Icon(Icons.terminal_outlined),
+          title: const Text('Export plan (FFmpeg, generated by the core)'),
+          subtitle: const Text('Advanced · ffmpeg command · အဆင့်မြင့်'),
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SelectableText(
+                _exportPlanText,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Text('Core: $_coreVersionLabel'),

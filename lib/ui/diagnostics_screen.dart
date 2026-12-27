@@ -289,70 +289,75 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          MmSpace.gutter(MediaQuery.sizeOf(context).width),
-          MmSpace.lg,
-          MmSpace.gutter(MediaQuery.sizeOf(context).width),
-          MmSpace.xxl,
-        ),
-        children: [
-          AiPackCard(modelManager: _models),
-          const SizedBox(height: 16),
-          if (_running)
-            const Padding(
-              padding: EdgeInsets.all(MmSpace.xxl),
-              child: Column(
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: MmSpace.md),
-                  Text('Checking sidecars… စစ်နေသည်'),
-                ],
-              ),
-            )
-          else if (report != null) ...[
-            MmSectionHeader(
-              icon: Icons.health_and_safety_outlined,
-              title:
-                  'OK ${report.okCount} · FAIL ${report.failCount} · '
-                  'total ${report.checks.length}',
-              subtitle: 'FAIL ရှိရင် Copy report နှိပ်ပြီး ပို့ပေးပါ။',
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              MmSpace.gutter(MediaQuery.sizeOf(context).width),
+              MmSpace.lg,
+              MmSpace.gutter(MediaQuery.sizeOf(context).width),
+              MmSpace.xxl,
             ),
-            const SizedBox(height: 12),
-            for (final check in report.checks)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: Icon(
-                    check.ok == null
-                        ? Icons.help_outline
-                        : check.ok!
-                        ? Icons.check_circle
-                        : Icons.cancel,
-                    color: check.ok == null
-                        ? scheme.onSurfaceVariant
-                        : check.ok!
-                        ? scheme.primary
-                        : scheme.error,
+            children: [
+              AiPackCard(modelManager: _models),
+              const SizedBox(height: 16),
+              if (_running)
+                const Padding(
+                  padding: EdgeInsets.all(MmSpace.xxl),
+                  child: Column(
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: MmSpace.md),
+                      Text('Checking sidecars… စစ်နေသည်'),
+                    ],
                   ),
-                  title: Text(
-                    check.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(check.detail),
+                )
+              else if (report != null) ...[
+                MmSectionHeader(
+                  icon: Icons.health_and_safety_outlined,
+                  title:
+                      'OK ${report.okCount} · FAIL ${report.failCount} · '
+                      'total ${report.checks.length}',
+                  subtitle: 'FAIL ရှိရင် Copy report နှိပ်ပြီး ပို့ပေးပါ။',
                 ),
-              ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _copy,
-              icon: const Icon(Icons.copy_outlined),
-              label: const Text('Copy report · report ကူးရန်'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-            ),
-          ],
-        ],
+                const SizedBox(height: 12),
+                for (final check in report.checks)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: Icon(
+                        check.ok == null
+                            ? Icons.help_outline
+                            : check.ok!
+                            ? Icons.check_circle
+                            : Icons.cancel,
+                        color: check.ok == null
+                            ? scheme.onSurfaceVariant
+                            : check.ok!
+                            ? scheme.primary
+                            : scheme.error,
+                      ),
+                      title: Text(
+                        check.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(check.detail),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _copy,
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Copy report · report ကူးရန်'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

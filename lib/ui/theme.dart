@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'design_system.dart';
 
-/// Mm Cut theme on the v0.2.0 design system (design_system.dart):
+/// Mm Cut theme on the v0.8.0 design system (design_system.dart):
 /// spacing 4/8/12/16/24, radius 8/12/16/20, type scale, >=48px
 /// touch targets, AA-contrast text colors in light and dark.
 /// Dark is the default professional editor look (near-black stage,
@@ -334,6 +334,26 @@ abstract final class MmCutTheme {
           minimumSize: const Size(MmSpace.touch, MmSpace.touch),
           shape: RoundedRectangleBorder(borderRadius: MmRadius.control),
         ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected)
+              ? scheme.onPrimary
+              : scheme.onSurfaceVariant,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.surfaceContainerHighest,
+        ),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: MmSpace.sm),
+        iconColor: scheme.primary,
+        collapsedIconColor: scheme.onSurfaceVariant,
+        shape: const Border(),
+        collapsedShape: const Border(),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(

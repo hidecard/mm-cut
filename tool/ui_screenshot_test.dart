@@ -178,6 +178,22 @@ void main() {
       matchesGoldenFile('../docs/ui-preview/ui-phone-light.png'),
     );
   });
+  testWidgets('ui home phone 320 dark', (tester) async {
+    await pumpHomeAt(tester, const Size(320, 640));
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-home-phone320-dark.png'),
+    );
+  });
+  testWidgets('ui phone 320 dark no overlap', (tester) async {
+    await pumpAt(tester, const Size(320, 640));
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MmCutApp),
+      matchesGoldenFile('../docs/ui-preview/ui-phone320-dark.png'),
+    );
+  });
   testWidgets('ui phone 360 dark no overlap', (tester) async {
     await pumpAt(tester, const Size(360, 740));
     expect(tester.takeException(), isNull);

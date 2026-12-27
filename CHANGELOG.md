@@ -4,6 +4,38 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] — 2026-12-27
+
+### Changed
+- **UI/UX responsive refresh (CapCut-like)** — home is now hero
+  New-project CTA → templates rail (aspect-visual cards) →
+  projects (duration badge) → AI pack / update settings, instead
+  of the AI pack burying templates and projects. Editor top bar
+  shows the project name with undo **and redo** always visible
+  and a labelled Export button from 360px up.
+- **Editor declutter** — selected-clip controls come first
+  (templates collapse into one tile), phone timeline keeps only
+  Add / Split / Delete inline with zoom + reorder in a labelled
+  overflow menu, export panel opens with a summary card + big
+  Export CTA (FFmpeg plan collapses to Advanced), AI sub-tabs
+  gain icons, aspect chips and caption-cue buttons meet the
+  48px touch target.
+- **Responsive system** — shared breakpoints
+  (320 compact / 600 medium / 900 expanded / 1200 large),
+  side-panel width scales 300/360/400, phone preview share
+  tuned so the bottom-sheet panel shows more, help sheet and
+  diagnostics cap their width on desktop. Verified no-overflow
+  at 320/360/390/landscape/tablet/desktop, light + dark,
+  text scale 1.0 and 1.3 (`test/ui_system_test.dart`), with
+  regenerated golden screenshots incl. new 320px captures.
+- Diagnostics report now stamps the real app version (was a
+  stale hard-coded default).
+
+### Notes
+- No new features and no fake UI: every control still does
+  exactly what it did in v0.7.0. Phone test + Android keystore
+  still owed; MSIX remains self-signed/experimental.
+
 ## [0.7.0] — 2026-12-27
 
 ### Added

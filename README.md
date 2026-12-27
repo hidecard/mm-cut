@@ -8,7 +8,7 @@ AI background removal, and AI voice** — are designed to run **entirely on your
 device** with open models: no API key, no per-use fee, no upload, works offline
 after a one-time model download.
 
-> **Status: v0.7.0 — export quality (2160/4K-height tier by actual dims, 24/30/60 fps, auto bitrate) + SRT paste import + audio EQ/loudnorm + PIP overlay + chroma/mask background compositing; v0.6.0 — MSIX PNG-logo fix + chroma key/mask shapes/keyframe easing/caption cleanup (voice clone not faked); v0.5.0 — effects/templates expanded (12 filters grouped+searchable, 9 transitions, pan/pulse, 12 templates) + one-tap update download + experimental self-signed MSIX; v0.4.1 — cargo fmt fix (v0.4.0 CI fmt check failed, no binaries published); v0.4.0 — UI/UX audit (Burmese line-height, 48px targets) + freecoco karaoke word timing + iOS unsigned CI; earlier: app auto-update check (GitHub latest release banner + platform download link, disable-able, offline fail-silent) + model update check (SHA-256 re-verify, re-download stale) + blended transition preview (fade/dissolve/slide blend in preview, export xfade timing) + multi-track preview audio (music + voice audible in preview, playhead-synced,
+> **Status: v0.8.0 — UI/UX responsive refresh (CapCut-like home hero → templates → projects, project-name top bar with undo/redo + labelled Export, decluttered phone timeline/panels, export summary CTA, 320px-verified breakpoints); v0.7.0 — export quality (2160/4K-height tier by actual dims, 24/30/60 fps, auto bitrate) + SRT paste import + audio EQ/loudnorm + PIP overlay + chroma/mask background compositing; v0.6.0 — MSIX PNG-logo fix + chroma key/mask shapes/keyframe easing/caption cleanup (voice clone not faked); v0.5.0 — effects/templates expanded (12 filters grouped+searchable, 9 transitions, pan/pulse, 12 templates) + one-tap update download + experimental self-signed MSIX; v0.4.1 — cargo fmt fix (v0.4.0 CI fmt check failed, no binaries published); v0.4.0 — UI/UX audit (Burmese line-height, 48px targets) + freecoco karaoke word timing + iOS unsigned CI; earlier: app auto-update check (GitHub latest release banner + platform download link, disable-able, offline fail-silent) + model update check (SHA-256 re-verify, re-download stale) + blended transition preview (fade/dissolve/slide blend in preview, export xfade timing) + multi-track preview audio (music + voice audible in preview, playhead-synced,
 > ducking approximated) + Windows/Linux decoded preview (media_kit) + English AI voice (Piper LJ Speech, public domain,
 > CMUdict phonemization) + AI voice speed/pitch controls on the v0.2.4 UI/UX redesign (design system,
 > grouped Edit/Text/Audio/AI/Export tools, home search/sort,
@@ -47,9 +47,10 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
   Shoon, ~207 MB once, then offline), Diagnostics screen that
   really runs each sidecar and copies a bug-report text, and a
   Burmese help sheet on first launch
-- Home screen: projects list/grid with search + sort (thumbnail,
-  rename, delete), New project, and 12 one-tap templates in a
-  horizontal rail (TikTok Captions,
+- Home screen: big New-project hero, 12 one-tap templates in a
+  horizontal rail, then projects list/grid with search + sort
+  (thumbnail + duration badge, rename, delete), AI pack and
+  update settings below (TikTok Captions,
   YouTube Vlog, Square Promo, Karaoke, Cinematic, Photo
   Slideshow) setting aspect/captions/look + bundled music;
   projects autosave into the library
@@ -78,7 +79,9 @@ AI model တွေ ချိတ်တာက နောက်အဆင့် (stag
 - Model manager core: download → SHA-256 verify → cache state machine
   (Dart + Rust, known-answer tested); install buttons enable only when a
   model's real download URL + checksum are pinned in the catalog
-- Responsive phone + desktop layout, light/dark following the system
+- Responsive phone + tablet + desktop layout (320px compact to
+  wide desktop, bottom tool bar on phones, tool rail + side
+  panel on desktop), light/dark, >=48px touch targets
 - Rust core crate (`rust_core/`): timeline model, split/trim, caption SRT,
   export-plan builder, AI job + model catalog — pure std, unit-tested
 - Real media import: pick a video file (file_picker); duration is probed

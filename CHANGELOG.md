@@ -4,30 +4,45 @@ All notable changes to Mm Cut are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] — 2026-12-27
 
 ### Added
-- **Export frame-rate picker** — 24 / 30 / 60 fps in the Export
-  panel, wired through export settings into the FFmpeg plan
-  (`fps=N`) and saved in the project file (`exportFps`; older
-  projects default to 30). 60 fps is labelled device-dependent /
-  not phone-proven yet.
-- **4K export tier** — resolution chips are now short-side tiers
-  with the actual frame size shown (720p / 1080p / 4K; 9:16 4K =
-  2160×3840, 16:9 4K = 3840×2160, 1:1 4K = 2160×2160). The encoder
-  path already accepted arbitrary even dimensions; bitrate now
-  scales up from the proven 8000 kbps @1080p30 baseline (1080p60 →
-  16000, 4K30 → 32000, capped 45000 kbps at 4K60). 4K is labelled
-  device-dependent / not phone-proven yet — see
-  docs/export-benchmark.md.
+- **Export quality** — resolution tiers up to the 2160 (4K-height)
+  tier, labelled by actual frame size for the chosen aspect
+  (3840×2160 at 16:9, 1214×2160 at 9:16); 24/30/60 fps choices;
+  video bitrate auto-scales with pixels × fps (~4.5 Mbps
+  1280×720@30, ~10 Mbps 1920×1080@30, 3840×2160@60 clamped to
+  60 Mbps) and is shown in the export panel. FPS persists in the
+  project file.
+- **SRT import (paste)** — captions panel import dialog with
+  append/replace; the pure-Dart parser handles BOM, CRLF,
+  optional cue numbers, comma/dot milliseconds, multi-line text
+  and stripped tags, skips invalid blocks, sorts cues and fixes
+  end ≤ start. Invalid paste shows an error and imports nothing.
+- **Audio EQ + loudness normalize** — Bass boost / Voice / Bright
+  final-mix EQ presets (FFmpeg `equalizer` bands) and a
+  single-pass `loudnorm=I=-14:TP=-1.5:LRA=11` toggle, applied to
+  the finished mix in export (single-clip exports included).
+  Persisted in the project file.
+- **Picture-in-picture overlay** — image (looped) or video
+  overlay picked or pathed in the export panel, corner position,
+  size 15–50% of frame width, start/length window (0 = to end),
+  composited with FFmpeg `overlay` + enable window. Overlay
+  audio is not mixed; preview does not show PIP. Persisted.
+- **Chroma/mask background compositing** — a clip with chroma key
+  or a mask shape can composite over a background image/video
+  (scaled/cropped to frame, video loops, audio unused) instead
+  of black; foreground alpha is kept through the composite and
+  colour/fade/text apply after it. Without a background, v0.6
+  black behaviour is unchanged. Preview is badge-only.
+- Export plans using chroma/mask/background/PIP/EQ/loudnorm now
+  route to the Dart core even on native builds (the Rust bridge
+  schema does not model them yet) instead of silently dropping
+  those steps.
 
-### Fixed
-- **Resolution label confusion** — old chips were raw heights, so
-  "1920p" meant 1080×1920 in 9:16 but 3412×1920 in 16:9, and
-  "1080p" in 9:16 was only 608×1080. Tier labels now mean the same
-  short side in every aspect, switching aspect keeps the tier, and
-  legacy projects keep their exact frame size (no tier chip
-  selected until one is tapped).
+### Notes
+- Phone test + Android keystore still owed; MSIX remains
+  self-signed/experimental. Voice clone still not faked.
 
 ## [0.6.0] — 2026-12-25
 

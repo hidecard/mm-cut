@@ -105,6 +105,14 @@ class ProjectTemplate {
       selectedIndex: base.selectedIndex,
       audioTracks: tracks,
       duckMusic: base.duckMusic,
+      exportFps: base.exportFps,
+      audioEq: base.audioEq,
+      loudnorm: base.loudnorm,
+      overlayPath: base.overlayPath,
+      overlayPosition: base.overlayPosition,
+      overlayScale: base.overlayScale,
+      overlayStart: base.overlayStart,
+      overlayDuration: base.overlayDuration,
     );
   }
 }

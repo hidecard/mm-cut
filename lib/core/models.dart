@@ -37,68 +37,6 @@ enum ExportPreset {
   }
 }
 
-/// Export resolution tiers, named by the frame's SHORT side (the way
-/// "720p / 1080p / 4K" is normally meant), so the label means the same
-/// thing in every aspect:
-///   9:16 → 720×1280 / 1080×1920 / 2160×3840
-///   16:9 → 1280×720 / 1920×1080 / 3840×2160
-///   1:1  → 720×720  / 1080×1080 / 2160×2160
-///
-/// This replaces the old height-based chips (720/1080/1920 height),
-/// where "1920p" meant 1080×1920 in 9:16 but 3412×1920 in 16:9, and
-/// "1080p" in 9:16 was only 608×1080.
-///
-/// 4K is a real encoder path — the Dart and Rust export-plan builders
-/// accept arbitrary even dimensions and pass them to FFmpeg
-/// `scale=W:H` + libx264 (or the bundled-encoder fallback) with no
-/// size clamp — but it is NOT phone-proven yet: encode time, heat,
-/// memory (zoompan pre-scales 2×) and the fallback encoders
-/// (libopenh264/mpeg4) at 4K still need a real-device test. The UI
-/// labels it device-dependent/unproven until that test passes.
-enum ExportResolutionTier {
-  hd720('720p', 720),
-  fullHd('1080p', 1080),
-  uhd4k('4K', 2160);
-
-  const ExportResolutionTier(this.label, this.shortSide);
-  final String label;
-
-  /// Length of the frame's shorter side in pixels.
-  final int shortSide;
-
-  /// Height handed to `settingsFor` for [aspect] at this tier.
-  int heightFor(AspectPreset aspect) => switch (aspect) {
-    // Short side is the width; height = shortSide / ratio.
-    AspectPreset.vertical => (shortSide / aspect.ratio).round(),
-    AspectPreset.wide || AspectPreset.square => shortSide,
-  };
-
-  /// Actual frame size label for [aspect], e.g. `2160×3840`.
-  String sizeLabelFor(AspectPreset aspect) {
-    final height = heightFor(aspect);
-    final width = (height * aspect.ratio).round();
-    return '${width.isOdd ? width - 1 : width}×$height';
-  }
-
-  /// The tier a stored [height] corresponds to for [aspect], or null
-  /// for legacy/custom heights (old height-based chips, templates).
-  /// Null means "no tier chip selected" — the UI still shows the
-  /// actual frame size, and tapping a tier normalizes it.
-  static ExportResolutionTier? fromHeight(AspectPreset aspect, int height) {
-    for (final tier in values) {
-      if (tier.heightFor(aspect) == height) return tier;
-    }
-    return null;
-  }
-}
-
-/// Frame rates offered in the Export panel. 30 is the long-standing
-/// default/proven rate; 24 (film) and 60 are new picker options.
-/// The plan builders clamp fps to 1–120 and emit `fps=N`, so 60 is a
-/// real path, but 60 fps encode speed/heat on a phone is unproven —
-/// the UI labels it device-dependent until a phone encode test.
-const List<int> exportFpsOptions = [24, 30, 60];
-
 /// One clip on the timeline. [sourceDuration] is the full length of the
 /// source media; [trimStart]/[trimEnd] select the used window inside it.
 double _cleanDuration(double value) => value.isFinite && value > 0 ? value : 0;
@@ -288,7 +226,8 @@ enum KeyframeEasing {
 }
 
 /// Chroma key (green/blue screen) removed in export with FFmpeg
-/// `chromakey` + `despill`, composited over black. Preview shows
+/// `chromakey` + `despill`, composited over [Clip.backgroundPath]
+/// when set, else black. Preview shows
 /// a badge only — it cannot key the decoded surface honestly.
 enum ChromaKeyPreset {
   none('Off', ''),
@@ -305,7 +244,8 @@ enum ChromaKeyPreset {
 double cleanChromaSimilarity(double v) =>
     v.isFinite ? v.clamp(0.05, 0.6).toDouble() : 0.25;
 
-/// Shape mask: outside the shape becomes black in export (FFmpeg
+/// Shape mask: outside the shape becomes transparent in export
+/// (background media when set, else black; FFmpeg
 /// `geq` alpha), preview clips to the same shape approximately.
 enum MaskShape {
   none('No mask'),
@@ -319,6 +259,67 @@ enum MaskShape {
     (e) => e.name == n,
     orElse: () => MaskShape.none,
   );
+}
+
+/// Final-mix audio EQ preset (export only, FFmpeg `equalizer`
+/// bands applied to the finished mix, before loudnorm when on).
+enum AudioEqPreset {
+  none('No EQ'),
+  bassBoost('Bass boost'),
+  voice('Voice'),
+  bright('Bright');
+
+  const AudioEqPreset(this.label);
+  final String label;
+  static AudioEqPreset fromName(String? n) => AudioEqPreset.values.firstWhere(
+    (e) => e.name == n,
+    orElse: () => AudioEqPreset.none,
+  );
+}
+
+/// Corner a picture-in-picture overlay sits in (export overlay).
+enum OverlayPosition {
+  topLeft('Top left'),
+  topRight('Top right'),
+  bottomLeft('Bottom left'),
+  bottomRight('Bottom right');
+
+  const OverlayPosition(this.label);
+  final String label;
+  static OverlayPosition fromName(String? n) =>
+      OverlayPosition.values.firstWhere(
+        (e) => e.name == n,
+        orElse: () => OverlayPosition.bottomRight,
+      );
+}
+
+/// Export fps choices offered in the UI (plan clamps 1-120).
+const List<int> exportFpsChoices = [24, 30, 60];
+
+int cleanExportFps(int v) => v.clamp(1, 120);
+
+/// PIP overlay width as a fraction of frame width.
+double cleanOverlayScale(double v) =>
+    v.isFinite ? v.clamp(0.15, 0.5).toDouble() : 0.25;
+
+double cleanOverlayTime(double v) =>
+    v.isFinite ? v.clamp(0.0, 36000.0).toDouble() : 0.0;
+
+/// True when [path] looks like a still image (looped as an extra
+/// FFmpeg input) rather than a video. Extension-based, same set
+/// media import accepts for photos.
+bool isImageMediaPath(String path) {
+  final clean = path.trim().toLowerCase();
+  final dot = clean.lastIndexOf('.');
+  if (dot < 0 || dot == clean.length - 1) return false;
+  return const {
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+    'bmp',
+  }.contains(clean.substring(dot + 1));
 }
 
 /// One free keyframe on a clip: at [time] seconds into the clip's
@@ -623,6 +624,7 @@ class Clip {
     this.chromaKey = ChromaKeyPreset.none,
     double chromaSimilarity = 0.25,
     this.maskShape = MaskShape.none,
+    this.backgroundPath = '',
   }) : chromaSimilarity = cleanChromaSimilarity(chromaSimilarity),
        keyframes = keyframes ?? [],
        speed = cleanSpeed(speed),
@@ -721,12 +723,24 @@ class Clip {
   /// Applied after the zoom preset in export and preview.
   List<Keyframe> keyframes;
 
-  /// Green/blue screen keying in export (over black).
+  /// Green/blue screen keying in export (over background/black).
   ChromaKeyPreset chromaKey;
   double chromaSimilarity;
 
   /// Shape mask in export + preview clip.
   MaskShape maskShape;
+
+  /// Background image/video composited behind this clip in export
+  /// when chroma key or a mask shape is on (the keyed/masked
+  /// foreground keeps its alpha and is overlaid on this media,
+  /// scaled/cropped to the frame). Empty = key/mask over black
+  /// (v0.6 behaviour). Ignored without chroma/mask. Preview shows
+  /// a badge only — compositing renders in export.
+  String backgroundPath;
+
+  bool get hasBackgroundComposite =>
+      backgroundPath.trim().isNotEmpty &&
+      (chromaKey != ChromaKeyPreset.none || maskShape != MaskShape.none);
 
   bool get isImage => kind == ClipKind.image;
   bool get isFrozen => freezeFrame && !isImage;
@@ -779,6 +793,7 @@ class Clip {
     ChromaKeyPreset? chromaKey,
     double? chromaSimilarity,
     MaskShape? maskShape,
+    String? backgroundPath,
   }) {
     return Clip(
       id: id ?? this.id,
@@ -812,6 +827,7 @@ class Clip {
       chromaKey: chromaKey ?? this.chromaKey,
       chromaSimilarity: chromaSimilarity ?? this.chromaSimilarity,
       maskShape: maskShape ?? this.maskShape,
+      backgroundPath: backgroundPath ?? this.backgroundPath,
     );
   }
 }
@@ -971,6 +987,13 @@ class ExportSettings {
     this.audioTracks = const [],
     this.duckMusic = true,
     this.duckRanges = const [],
+    this.audioEq = AudioEqPreset.none,
+    this.loudnorm = false,
+    this.overlayPath = '',
+    this.overlayPosition = OverlayPosition.bottomRight,
+    this.overlayScale = 0.25,
+    this.overlayStart = 0,
+    this.overlayDuration = 0,
   });
 
   final int width;
@@ -1000,6 +1023,30 @@ class ExportSettings {
   /// Caption-cue ranges where music ducks, even without a voice
   /// track (the speech is in the clip audio).
   final List<DuckRange> duckRanges;
+
+  /// Final-mix EQ preset (FFmpeg equalizer bands, export only).
+  final AudioEqPreset audioEq;
+
+  /// Single-pass loudness normalization of the final mix
+  /// (FFmpeg `loudnorm=I=-14:TP=-1.5:LRA=11`). Single-pass is an
+  /// approximation of the two-pass measured workflow.
+  final bool loudnorm;
+
+  /// Picture-in-picture overlay media (image looped, or video),
+  /// composited over the finished timeline in export. Empty = none.
+  /// Its audio is not mixed. Preview does not show it.
+  final String overlayPath;
+  final OverlayPosition overlayPosition;
+
+  /// Overlay width as a fraction of frame width (0.15-0.5).
+  final double overlayScale;
+
+  /// Overlay window on the output timeline (seconds).
+  /// [overlayDuration] 0 = until the end of the timeline.
+  final double overlayStart;
+  final double overlayDuration;
+
+  bool get hasOverlay => overlayPath.trim().isNotEmpty;
 
   /// All extra tracks to mix: legacy background track first, then
   /// [audioTracks]. Empty-path tracks are dropped at export.

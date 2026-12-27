@@ -249,11 +249,22 @@ class BridgeCoreService {
     String outputPath, {
     String? burnInSrtPath,
   }) {
-    // Rust plan models one background track and no keyframes;
-    // multi-track amix/adelay and keyframe chains build Dart-side
-    // until the bridge schema grows (honest routing).
+    // Rust plan models one background track and no keyframes,
+    // chroma/mask, background compositing, PIP overlay or
+    // final-mix EQ/loudnorm; those chains build Dart-side until
+    // the bridge schema grows (honest routing — never silently
+    // dropped on native builds).
     if (settings.audioTracks.isNotEmpty ||
-        clips.any((c) => c.keyframes.isNotEmpty)) {
+        settings.audioEq != AudioEqPreset.none ||
+        settings.loudnorm ||
+        settings.hasOverlay ||
+        clips.any(
+          (c) =>
+              c.keyframes.isNotEmpty ||
+              c.chromaKey != ChromaKeyPreset.none ||
+              c.maskShape != MaskShape.none ||
+              c.backgroundPath.trim().isNotEmpty,
+        )) {
       return Future.value(
         _fallback.exportPlan(
           clips,

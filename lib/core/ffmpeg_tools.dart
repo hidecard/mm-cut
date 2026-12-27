@@ -367,7 +367,9 @@ List<String> _splitGraph(String graph, String sep) {
 /// `subtitles` caption burn-in). Rather than failing the whole
 /// export, those filter steps are dropped and reported in
 /// `dropped` so the UI can warn honestly. Everything else
-/// (scale/crop/pad/xfade/amix/afftdn/zoompan/geq/…) is native.
+/// (scale/crop/pad/xfade/amix/afftdn/zoompan/geq/chromakey/
+/// despill/overlay/equalizer/loudnorm/…) is a core FFmpeg filter
+/// present in the plain LGPL build and is never stripped.
 ({List<String> args, Set<String> dropped}) adaptArgsForFilters(
   List<String> args,
   Set<String> filters,

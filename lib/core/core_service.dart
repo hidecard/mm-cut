@@ -100,6 +100,118 @@ String keyframeFilterChain(Clip clip, int width, int height) {
   return buf.toString();
 }
 
+/// Parse SubRip (.srt) text into caption cues. Pure Dart, tolerant
+/// of real-world files: UTF-8 BOM, CRLF/CR line endings, optional
+/// cue numbers, comma or dot milliseconds, `MM:SS,mmm` without
+/// hours, multi-line text, and simple HTML/ASS tags (stripped).
+/// Blocks without a valid timing line or with empty text are
+/// skipped (never invented); `end <= start` is fixed to
+/// `start + 0.5s`; cues come back sorted by start time with fresh
+/// ids (`<idPrefix>-1`, ...). Empty/invalid input returns [].
+List<CaptionCue> parseSrt(String text, {String idPrefix = 'srt'}) {
+  var clean = text;
+  if (clean.startsWith('\uFEFF')) clean = clean.substring(1);
+  clean = clean.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  double? parseTime(String raw) {
+    final m = RegExp(
+      r'^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[,.](\d{1,3}))?$',
+    ).firstMatch(raw.trim());
+    if (m == null) return null;
+    final h = int.tryParse(m.group(1) ?? '0') ?? 0;
+    final min = int.parse(m.group(2)!);
+    final sec = int.parse(m.group(3)!);
+    if (min >= 60 || sec >= 60) return null;
+    final msText = m.group(4) ?? '0';
+    final ms = int.parse(msText.padRight(3, '0'));
+    return h * 3600 + min * 60 + sec + ms / 1000;
+  }
+
+  String stripTags(String line) => line
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll(RegExp(r'\{\\[^}]*\}'), '')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&amp;', '&')
+      .trim();
+
+  final parsed = <({double start, double end, String text})>[];
+  for (final block in clean.split(RegExp(r'\n[ \t]*\n'))) {
+    final lines = block.split('\n');
+    var timingIndex = -1;
+    double? start;
+    double? end;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i].trim();
+      if (!line.contains('-->')) continue;
+      final parts = line.split('-->');
+      if (parts.length != 2) continue;
+      // End side may carry position coordinates after the time.
+      final endToken = parts[1].trim().split(RegExp(r'\s+')).first;
+      start = parseTime(parts[0]);
+      end = parseTime(endToken);
+      if (start != null && end != null) {
+        timingIndex = i;
+        break;
+      }
+      start = null;
+      end = null;
+    }
+    if (timingIndex < 0 || start == null || end == null) continue;
+    final cueText = [
+      for (final line in lines.sublist(timingIndex + 1)) stripTags(line),
+    ].where((l) => l.isNotEmpty).join('\n');
+    if (cueText.isEmpty) continue;
+    parsed.add((
+      start: start,
+      end: end > start ? end : start + 0.5,
+      text: cueText,
+    ));
+  }
+  parsed.sort((a, b) {
+    final byStart = a.start.compareTo(b.start);
+    return byStart != 0 ? byStart : a.end.compareTo(b.end);
+  });
+  return [
+    for (var i = 0; i < parsed.length; i++)
+      CaptionCue(
+        id: '$idPrefix-${i + 1}',
+        start: parsed[i].start,
+        end: parsed[i].end,
+        text: parsed[i].text,
+      ),
+  ];
+}
+
+/// FFmpeg `equalizer` band chain for an [AudioEqPreset] ('' for
+/// none). Applied to the final mix in export; gains are modest so
+/// EQ alone does not clip a healthy mix.
+String audioEqFilterChain(AudioEqPreset preset) => switch (preset) {
+  AudioEqPreset.none => '',
+  AudioEqPreset.bassBoost =>
+    'equalizer=f=80:width_type=o:width=1:g=6,'
+        'equalizer=f=200:width_type=o:width=1:g=3,'
+        'equalizer=f=8000:width_type=o:width=1:g=1',
+  AudioEqPreset.voice =>
+    'equalizer=f=200:width_type=o:width=1:g=-3,'
+        'equalizer=f=1000:width_type=o:width=1:g=2,'
+        'equalizer=f=3000:width_type=o:width=1:g=4,'
+        'equalizer=f=6000:width_type=o:width=1:g=2',
+  AudioEqPreset.bright =>
+    'equalizer=f=100:width_type=o:width=1:g=-2,'
+        'equalizer=f=4000:width_type=o:width=1:g=3,'
+        'equalizer=f=8000:width_type=o:width=1:g=5,'
+        'equalizer=f=12000:width_type=o:width=1:g=3',
+};
+
+/// Single-pass loudness normalization filter (export final mix).
+/// -14 LUFS integrated / -1.5 dBTP ceiling matches common
+/// short-form platform targets; single-pass (no measured
+/// first pass), so it is an approximation, stated in the UI.
+const String loudnormFilter = 'loudnorm=I=-14:TP=-1.5:LRA=11';
+
 /// The editor-core operations the UI needs.
 ///
 /// [LocalCoreService] is the synchronous Dart implementation used for
@@ -503,8 +615,51 @@ class LocalCoreService implements CoreService {
         .replaceAll(']', r'\]')
         .replaceAll(';', r'\;')
         .replaceAll(',', r'\,');
-    // Per-clip video chain: fit/crop, speed, filter, fades, text overlay.
-    String videoChain(Clip clip) {
+    // Colour filter + fades + text/sticker + final format. For a
+    // background-composited clip this runs AFTER the foreground is
+    // overlaid on its background, so fades fade the whole frame
+    // (not just the keyed subject) and text sits on top.
+    String clipPostChain(Clip clip) {
+      final dur = clip.duration;
+      final fadeIn = cleanFade(clip.fadeIn).clamp(0, dur / 2).toDouble();
+      final fadeOut = cleanFade(clip.fadeOut).clamp(0, dur / 2).toDouble();
+      final buf = StringBuffer()..write(filterChain(clip.filter));
+      if (fadeIn > 0) buf.write('fade=t=in:st=0:d=${fmt(fadeIn)},');
+      if (fadeOut > 0 && dur > fadeOut) {
+        buf.write('fade=t=out:st=${fmt(dur - fadeOut)}:d=${fmt(fadeOut)},');
+      }
+      final text = escapeDrawtext(clip.textOverlay);
+      if (text.isNotEmpty) {
+        buf.write(
+          "drawtext=text='$text':fontsize=h/18:fontcolor=white:"
+          'borderw=2:bordercolor=black@0.7:box=1:boxcolor=black@0.35:'
+          'boxborderw=12:x=(w-text_w)/2:y=h-text_h-h/12,',
+        );
+      }
+      final sticker = escapeDrawtext(clip.sticker);
+      if (sticker.isNotEmpty) {
+        final pos = switch (clip.stickerPosition) {
+          StickerPosition.topRight => 'x=w-text_w-w/24:y=h/24',
+          StickerPosition.topLeft => 'x=w/24:y=h/24',
+          StickerPosition.bottomRight => 'x=w-text_w-w/24:y=h-text_h-h/8',
+          StickerPosition.center => 'x=(w-text_w)/2:y=(h-text_h)/2',
+        };
+        buf.write(
+          "drawtext=text='$sticker':fontsize=h/8:fontcolor=white:"
+          'borderw=2:bordercolor=black@0.7:$pos,',
+        );
+      }
+      buf.write('format=yuv420p');
+      return buf.toString();
+    }
+
+    // Per-clip video chain: fit/crop, speed, keyframes, chroma/mask.
+    // With [alphaForeground] the chain stops at yuva420p (key/mask
+    // alpha kept, no colour/fade/text yet) so the caller can
+    // overlay it on the clip's background media, then run
+    // [clipPostChain]. Without it, chroma/mask drop alpha over
+    // black (v0.6 behaviour) and the post chain runs inline.
+    String videoChain(Clip clip, {bool alphaForeground = false}) {
       final fit = settings.fitMode == FitMode.crop
           ? 'scale=$width:$height:force_original_aspect_ratio=increase'
                 ':force_divisible_by=2,crop=$width:$height,'
@@ -512,8 +667,6 @@ class LocalCoreService implements CoreService {
                 ':force_divisible_by=2,'
                 'pad=$width:$height:(ow-iw)/2:(oh-ih)/2,';
       final dur = clip.duration;
-      final fadeIn = cleanFade(clip.fadeIn).clamp(0, dur / 2).toDouble();
-      final fadeOut = cleanFade(clip.fadeOut).clamp(0, dur / 2).toDouble();
       final orient = StringBuffer();
       // Rotate/flip first so fit/crop sees the oriented frame.
       // transpose=1 is 90 CW, =2 is 90 CCW (270 CW); 180 = both flips
@@ -577,7 +730,8 @@ class LocalCoreService implements CoreService {
       // Free keyframes after the zoom preset, before colour/fades/
       // text so overlays stay fixed while the frame moves.
       buf.write(keyframeFilterChain(clip, width, height));
-      // Chroma key over black: key to alpha, despill, drop alpha
+      // Chroma key: key to alpha + despill. Over background media
+      // the alpha is kept for compositing; otherwise it is dropped
       // (transparent becomes black in yuv420p). Real FFmpeg
       // chromakey; preview is badge-only.
       if (clip.chromaKey != ChromaKeyPreset.none) {
@@ -585,10 +739,12 @@ class LocalCoreService implements CoreService {
         final type = clip.chromaKey == ChromaKeyPreset.blue ? 'blue' : 'green';
         buf.write(
           'format=yuva420p,chromakey=${clip.chromaKey.ffmpegColor}'
-          ':$sim:0.10,despill=type=$type,format=yuv420p,',
+          ':$sim:0.10,despill=type=$type'
+          '${alphaForeground ? '' : ',format=yuv420p'},',
         );
       }
-      // Shape mask via geq alpha (outside = black after format).
+      // Shape mask via geq alpha (outside = background when
+      // compositing, else black after the format drop).
       if (clip.maskShape != MaskShape.none) {
         final alpha = switch (clip.maskShape) {
           MaskShape.circle =>
@@ -604,33 +760,11 @@ class LocalCoreService implements CoreService {
           ":b='b(X\\,Y)':a='$alpha',format=yuv420p,",
         );
       }
-      buf.write(filterChain(clip.filter));
-      if (fadeIn > 0) buf.write('fade=t=in:st=0:d=${fmt(fadeIn)},');
-      if (fadeOut > 0 && dur > fadeOut) {
-        buf.write('fade=t=out:st=${fmt(dur - fadeOut)}:d=${fmt(fadeOut)},');
+      if (alphaForeground) {
+        buf.write('format=yuva420p');
+      } else {
+        buf.write(clipPostChain(clip));
       }
-      final text = escapeDrawtext(clip.textOverlay);
-      if (text.isNotEmpty) {
-        buf.write(
-          "drawtext=text='$text':fontsize=h/18:fontcolor=white:"
-          'borderw=2:bordercolor=black@0.7:box=1:boxcolor=black@0.35:'
-          'boxborderw=12:x=(w-text_w)/2:y=h-text_h-h/12,',
-        );
-      }
-      final sticker = escapeDrawtext(clip.sticker);
-      if (sticker.isNotEmpty) {
-        final pos = switch (clip.stickerPosition) {
-          StickerPosition.topRight => 'x=w-text_w-w/24:y=h/24',
-          StickerPosition.topLeft => 'x=w/24:y=h/24',
-          StickerPosition.bottomRight => 'x=w-text_w-w/24:y=h-text_h-h/8',
-          StickerPosition.center => 'x=(w-text_w)/2:y=(h-text_h)/2',
-        };
-        buf.write(
-          "drawtext=text='$sticker':fontsize=h/8:fontcolor=white:"
-          'borderw=2:bordercolor=black@0.7:$pos,',
-        );
-      }
-      buf.write('format=yuv420p');
       return buf.toString();
     }
 
@@ -712,6 +846,37 @@ class LocalCoreService implements CoreService {
         )
         .toList();
     final hasMusic = tracks.isNotEmpty;
+    // Extra input indexing, in order: clips, then per-clip
+    // background media (chroma/mask compositing), then the PIP
+    // overlay, then audio tracks. Track indices below use
+    // [trackInputBase] — never clips.length directly.
+    final bgInputIndex = <int, int>{};
+    var nextInput = clips.length;
+    for (var i = 0; i < clips.length; i++) {
+      if (clips[i].hasBackgroundComposite) {
+        bgInputIndex[i] = nextInput++;
+      }
+    }
+    final overlayStart = cleanOverlayTime(settings.overlayStart);
+    // An overlay starting at/after the timeline end can never be
+    // seen; drop it from the plan instead of adding a dead input.
+    final hasOverlay = settings.hasOverlay && overlayStart < totalDuration;
+    final overlayInputIndex = hasOverlay ? nextInput++ : -1;
+    final overlayDuration = cleanOverlayTime(settings.overlayDuration);
+    final overlayEnd = overlayDuration > 0
+        ? (overlayStart + overlayDuration).clamp(0, totalDuration).toDouble()
+        : totalDuration;
+    final trackInputBase = nextInput;
+    // Final-mix audio: EQ bands then single-pass loudnorm.
+    final eqChain = audioEqFilterChain(settings.audioEq);
+    final finalAudioChain = [
+      if (eqChain.isNotEmpty) eqChain,
+      // loudnorm resamples internally and pads the tail; trim
+      // back to the timeline so export duration stays exact.
+      if (settings.loudnorm)
+        '$loudnormFilter,aresample=48000,'
+            'atrim=0:${fmt(totalDuration)},asetpts=PTS-STARTPTS',
+    ].join(',');
     final args = <String>['ffmpeg', '-y'];
     for (final clip in clips) {
       if (clip.isImage) {
@@ -743,15 +908,59 @@ class LocalCoreService implements CoreService {
         clip.sourcePath,
       ]);
     }
+    // Background media inputs (image looped for the clip, video
+    // looped and trimmed in the graph). Their audio is not used.
+    for (final entry in bgInputIndex.entries) {
+      final clip = clips[entry.key];
+      final bgPath = clip.backgroundPath.trim();
+      if (isImageMediaPath(bgPath)) {
+        args.addAll([
+          '-loop',
+          '1',
+          '-framerate',
+          '$fps',
+          '-t',
+          fmt(clip.duration),
+          '-i',
+          bgPath,
+        ]);
+      } else {
+        args.addAll(['-stream_loop', '-1', '-i', bgPath]);
+      }
+    }
+    // PIP overlay input (image looped / video looped; windowed by
+    // overlay enable in the graph). Its audio is not mixed.
+    if (hasOverlay) {
+      final overlayPath = settings.overlayPath.trim();
+      if (isImageMediaPath(overlayPath)) {
+        args.addAll([
+          '-loop',
+          '1',
+          '-framerate',
+          '$fps',
+          '-t',
+          fmt(totalDuration),
+          '-i',
+          overlayPath,
+        ]);
+      } else {
+        args.addAll(['-stream_loop', '-1', '-i', overlayPath]);
+      }
+    }
     for (final track in tracks) {
       // Looping tracks repeat to cover the timeline; trimmed in graph.
       if (track.loop) args.addAll(['-stream_loop', '-1']);
       args.addAll(['-i', track.sourcePath]);
     }
+    // Background compositing, PIP overlay and final-mix EQ/
+    // loudnorm all need filter_complex even for a single clip.
     final useComplex =
         clips.length > 1 ||
         burnIn ||
         hasMusic ||
+        bgInputIndex.isNotEmpty ||
+        hasOverlay ||
+        finalAudioChain.isNotEmpty ||
         clips.any((c) => !c.hasAudio || c.isImage || c.isFrozen);
     if (useComplex) {
       // Normalize every input to the same size/fps/SAR and audio format
@@ -761,7 +970,29 @@ class LocalCoreService implements CoreService {
       // generated silence (anullsrc) instead of a missing [i:a] stream.
       final chains = <String>[];
       for (var i = 0; i < clips.length; i++) {
-        chains.add('[$i:v]${videoChain(clips[i])}[v$i]');
+        final bgIndex = bgInputIndex[i];
+        if (bgIndex != null) {
+          // Background scaled/cropped to the frame at export fps,
+          // foreground keeps chroma/mask alpha, composited per
+          // clip BEFORE concat/xfade; colour/fade/text run after
+          // the composite (clipPostChain).
+          chains.add(
+            '[$bgIndex:v]scale=$width:$height'
+            ':force_original_aspect_ratio=increase'
+            ':force_divisible_by=2,crop=$width:$height,'
+            'setsar=1,fps=$fps,trim=duration=${fmt(clips[i].duration)},'
+            'setpts=PTS-STARTPTS,format=yuv420p[bg$i]',
+          );
+          chains.add(
+            '[$i:v]${videoChain(clips[i], alphaForeground: true)}[fg$i]',
+          );
+          chains.add(
+            '[bg$i][fg$i]overlay=0:0:format=auto:shortest=1,'
+            '${clipPostChain(clips[i])}[v$i]',
+          );
+        } else {
+          chains.add('[$i:v]${videoChain(clips[i])}[v$i]');
+        }
         chains.add(
           clips[i].hasAudio && !clips[i].isFrozen
               ? '[$i:a]${audioChain(clips[i])}[a$i]'
@@ -802,6 +1033,35 @@ class LocalCoreService implements CoreService {
           }
         }
       }
+      if (hasOverlay) {
+        // PIP: scaled to overlayScale of frame width, timestamps
+        // shifted to its start so a video overlay plays from its
+        // beginning inside the enable window.
+        final overlayWidth = even(
+          (width * cleanOverlayScale(settings.overlayScale)).round(),
+        );
+        final margin = (width * 0.03).round().clamp(8, 48);
+        final (ox, oy) = switch (settings.overlayPosition) {
+          OverlayPosition.topLeft => ('$margin', '$margin'),
+          OverlayPosition.topRight => ('W-w-$margin', '$margin'),
+          OverlayPosition.bottomLeft => ('$margin', 'H-h-$margin'),
+          OverlayPosition.bottomRight => ('W-w-$margin', 'H-h-$margin'),
+        };
+        chains.add(
+          '[$overlayInputIndex:v]scale=$overlayWidth:-2,setsar=1,'
+          'fps=$fps,format=yuva420p,'
+          'setpts=PTS-STARTPTS+${fmt(overlayStart)}/TB[ov]',
+        );
+        // shortest=1: the shifted overlay input outlives the
+        // timeline by overlayStart; without it framesync repeats
+        // the last main frame until the overlay input ends.
+        chains.add(
+          "[$videoLabel][ov]overlay=x=$ox:y=$oy:format=auto:shortest=1:"
+          "enable='between(t\\,${fmt(overlayStart)}\\,${fmt(overlayEnd)})'"
+          '[vpip]',
+        );
+        videoLabel = 'vpip';
+      }
       if (burnIn) {
         chains.add('[$videoLabel]${subtitlesFilter()}[vout]');
         videoLabel = 'vout';
@@ -812,7 +1072,7 @@ class LocalCoreService implements CoreService {
           final offset = cleanStartOffset(track.startOffset);
           final delayMs = (offset * 1000).round();
           chains.add(
-            '[${clips.length + i}:a]aresample=48000:async=1:first_pts=0,'
+            '[${trackInputBase + i}:a]aresample=48000:async=1:first_pts=0,'
             'aformat=sample_fmts=fltp:sample_rates=48000:'
             'channel_layouts=stereo,'
             'volume=${fmt(cleanVolume(track.volume))},'
@@ -900,6 +1160,10 @@ class LocalCoreService implements CoreService {
         }
         audioLabel = 'aout';
       }
+      if (finalAudioChain.isNotEmpty) {
+        chains.add('[$audioLabel]$finalAudioChain[afinal]');
+        audioLabel = 'afinal';
+      }
       args.addAll([
         '-filter_complex',
         chains.join(';'),
@@ -925,6 +1189,10 @@ class LocalCoreService implements CoreService {
       'libx264',
       '-b:v',
       '${bitrate}k',
+      '-r',
+      '$fps',
+      '-pix_fmt',
+      'yuv420p',
       '-c:a',
       'aac',
       '-b:a',

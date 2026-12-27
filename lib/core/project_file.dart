@@ -19,7 +19,6 @@ class MmCutProject {
     required this.cues,
     this.aspect = AspectPreset.vertical,
     this.exportHeight = 1920,
-    this.exportFps = 30,
     this.fitMode = FitMode.pad,
     this.burnCaptions = false,
     this.captionStyle = CaptionStylePreset.classic,
@@ -27,16 +26,20 @@ class MmCutProject {
     this.backgroundTrack,
     this.audioTracks = const [],
     this.duckMusic = true,
+    this.exportFps = 30,
+    this.audioEq = AudioEqPreset.none,
+    this.loudnorm = false,
+    this.overlayPath = '',
+    this.overlayPosition = OverlayPosition.bottomRight,
+    this.overlayScale = 0.25,
+    this.overlayStart = 0,
+    this.overlayDuration = 0,
   });
 
   final List<Clip> clips;
   final List<CaptionCue> cues;
   final AspectPreset aspect;
   final int exportHeight;
-
-  /// Export frame rate (one of `exportFpsOptions`: 24/30/60).
-  /// Projects saved before the fps picker have no key → 30.
-  final int exportFps;
   final FitMode fitMode;
   final bool burnCaptions;
   final CaptionStylePreset captionStyle;
@@ -46,6 +49,21 @@ class MmCutProject {
 
   /// Auto-duck music under voice/captions in export.
   final bool duckMusic;
+
+  /// Export frame rate (24/30/60 in the UI).
+  final int exportFps;
+
+  /// Final-mix EQ preset + single-pass loudnorm toggle (export).
+  final AudioEqPreset audioEq;
+  final bool loudnorm;
+
+  /// PIP overlay media + placement/window (export; see
+  /// [ExportSettings.overlayPath]). Empty path = no overlay.
+  final String overlayPath;
+  final OverlayPosition overlayPosition;
+  final double overlayScale;
+  final double overlayStart;
+  final double overlayDuration;
 
   /// Deep copy (clips/cues are mutable in the editor).
   MmCutProject copy() => MmCutProject(
@@ -65,7 +83,6 @@ class MmCutProject {
     ],
     aspect: aspect,
     exportHeight: exportHeight,
-    exportFps: exportFps,
     fitMode: fitMode,
     burnCaptions: burnCaptions,
     captionStyle: captionStyle,
@@ -73,6 +90,14 @@ class MmCutProject {
     backgroundTrack: backgroundTrack,
     audioTracks: [for (final t in audioTracks) t.copyWith()],
     duckMusic: duckMusic,
+    exportFps: exportFps,
+    audioEq: audioEq,
+    loudnorm: loudnorm,
+    overlayPath: overlayPath,
+    overlayPosition: overlayPosition,
+    overlayScale: overlayScale,
+    overlayStart: overlayStart,
+    overlayDuration: overlayDuration,
   );
 
   Map<String, Object?> toJson() => {
@@ -80,10 +105,17 @@ class MmCutProject {
     'version': projectFileVersion,
     'aspect': aspect.name,
     'exportHeight': exportHeight,
-    'exportFps': exportFps,
     'fitMode': fitMode.name,
     'burnCaptions': burnCaptions,
     'duckMusic': duckMusic,
+    'exportFps': exportFps,
+    'audioEq': audioEq.name,
+    'loudnorm': loudnorm,
+    'overlayPath': overlayPath,
+    'overlayPosition': overlayPosition.name,
+    'overlayScale': overlayScale,
+    'overlayStart': overlayStart,
+    'overlayDuration': overlayDuration,
     'captionStyle': captionStyle.name,
     'selectedIndex': selectedIndex,
     'backgroundTrack': backgroundTrack == null
@@ -141,6 +173,7 @@ class MmCutProject {
           'chromaKey': c.chromaKey.name,
           'chromaSimilarity': c.chromaSimilarity,
           'maskShape': c.maskShape.name,
+          'backgroundPath': c.backgroundPath,
           'keyframes': [
             for (final k in c.keyframes)
               {
@@ -259,6 +292,7 @@ class MmCutProject {
           chromaKey: ChromaKeyPreset.fromName(raw['chromaKey']?.toString()),
           chromaSimilarity: numOf(raw['chromaSimilarity'], 0.25),
           maskShape: MaskShape.fromName(raw['maskShape']?.toString()),
+          backgroundPath: raw['backgroundPath']?.toString() ?? '',
           keyframes: [
             if (raw['keyframes'] is List)
               for (final k in raw['keyframes'] as List)
@@ -306,15 +340,11 @@ class MmCutProject {
       orElse: () => AspectPreset.vertical,
     );
     final height = map['exportHeight'];
-    final fps = map['exportFps'];
     return MmCutProject(
       clips: clips,
       cues: cues,
       aspect: aspect,
       exportHeight: height is num && height > 0 ? height.toInt() : 1920,
-      exportFps: fps is num && exportFpsOptions.contains(fps.toInt())
-          ? fps.toInt()
-          : 30,
       fitMode: FitMode.fromName(map['fitMode']?.toString()),
       burnCaptions: map['burnCaptions'] == true,
       captionStyle: CaptionStylePreset.fromName(
@@ -326,6 +356,19 @@ class MmCutProject {
       backgroundTrack: _decodeTrack(map['backgroundTrack']),
       audioTracks: _decodeAudioTracks(map['audioTracks']),
       duckMusic: map['duckMusic'] != false,
+      // v0.7 export prefs; absent in older projects = defaults.
+      exportFps: map['exportFps'] is num
+          ? cleanExportFps((map['exportFps']! as num).toInt())
+          : 30,
+      audioEq: AudioEqPreset.fromName(map['audioEq']?.toString()),
+      loudnorm: map['loudnorm'] == true,
+      overlayPath: map['overlayPath']?.toString() ?? '',
+      overlayPosition: OverlayPosition.fromName(
+        map['overlayPosition']?.toString(),
+      ),
+      overlayScale: cleanOverlayScale(numOf(map['overlayScale'], 0.25)),
+      overlayStart: cleanOverlayTime(numOf(map['overlayStart'], 0)),
+      overlayDuration: cleanOverlayTime(numOf(map['overlayDuration'], 0)),
     );
   }
 }

@@ -105,24 +105,27 @@ class UnavailableExportExecutor implements ExportExecutor {
   Future<void> cancel() async {}
 }
 
+/// Auto video bitrate (kbps) for a [width]x[height] frame at
+/// [fps]: scales with pixels x fps at ~0.16 bits/pixel/frame
+/// (1280x720@30 ~4.4 Mbps, 1920x1080@30 ~10 Mbps, 3840x2160@60
+/// clamped to 60 Mbps), rounded to the nearest 500 kbps and
+/// clamped to a sane 1-60 Mbps.
+int autoVideoBitrateKbps(int width, int height, int fps) {
+  final raw = width * height * cleanExportFps(fps) * 0.16 / 1000;
+  final rounded = (raw / 500).round() * 500;
+  return rounded.clamp(1000, 60000);
+}
+
 /// Convenience: build settings from an aspect preset + target height.
 /// Width/height are forced even (libx264/yuv420p requirement) — e.g. 9:16
-/// at 720 height is 404x720, not the invalid odd 405x720. Prefer
-/// [ExportResolutionTier.heightFor] for the height so tier labels mean
-/// the same frame size in every aspect.
-///
-/// [fps] is one of [exportFpsOptions] from the UI (24/30/60); the plan
-/// builders clamp it to 1–120 either way.
-///
-/// Bitrate: the proven baseline is 8000 kbps at 1080×1920@30. It only
-/// ever scales UP from there, proportional to pixels×fps (1080p60 →
-/// 16000, 4K30 → 32000), capped at 45000 kbps so a 4K60 file stays
-/// sane — 8000 kbps would starve 4K/60. Smaller/slower exports keep
-/// the exact old 8000 kbps behaviour.
+/// at 720p height is 404x720, not the invalid odd 405x720.
+/// Bitrate auto-scales with the resulting pixels x [fps]
+/// ([autoVideoBitrateKbps]) unless [videoBitrateKbps] overrides it.
 ExportSettings settingsFor(
   AspectPreset preset,
   int height, {
   int fps = 30,
+  int? videoBitrateKbps,
   FitMode fitMode = FitMode.pad,
   bool burnCaptions = false,
   CaptionStylePreset captionStyle = CaptionStylePreset.classic,
@@ -130,19 +133,23 @@ ExportSettings settingsFor(
   List<AudioTrack> audioTracks = const [],
   bool duckMusic = true,
   List<DuckRange> duckRanges = const [],
+  AudioEqPreset audioEq = AudioEqPreset.none,
+  bool loudnorm = false,
+  String overlayPath = '',
+  OverlayPosition overlayPosition = OverlayPosition.bottomRight,
+  double overlayScale = 0.25,
+  double overlayStart = 0,
+  double overlayDuration = 0,
 }) {
   int even(int v) => v < 2 ? 2 : (v.isOdd ? v - 1 : v);
   final h = even(height);
   final w = even((h * preset.ratio).round());
-  final safeFps = fps.clamp(1, 120);
-  const baselinePixelsFps = 1080 * 1920 * 30;
-  final scaled = (8000 * (w * h * safeFps) / baselinePixelsFps).round();
-  final bitrate = scaled < 8000 ? 8000 : (scaled > 45000 ? 45000 : scaled);
+  final cleanFps = cleanExportFps(fps);
   return ExportSettings(
     width: w,
     height: h,
-    fps: safeFps,
-    videoBitrateKbps: bitrate,
+    fps: cleanFps,
+    videoBitrateKbps: videoBitrateKbps ?? autoVideoBitrateKbps(w, h, cleanFps),
     fitMode: fitMode,
     burnCaptions: burnCaptions,
     captionStyle: captionStyle,
@@ -150,5 +157,12 @@ ExportSettings settingsFor(
     audioTracks: audioTracks,
     duckMusic: duckMusic,
     duckRanges: duckRanges,
+    audioEq: audioEq,
+    loudnorm: loudnorm,
+    overlayPath: overlayPath,
+    overlayPosition: overlayPosition,
+    overlayScale: cleanOverlayScale(overlayScale),
+    overlayStart: cleanOverlayTime(overlayStart),
+    overlayDuration: cleanOverlayTime(overlayDuration),
   );
 }

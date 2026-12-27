@@ -75,7 +75,8 @@ possible); AI panels never fake a result.
 - [ ] In-app removal on a real device (phone test owed)
 - [ ] MediaPipe selfie segmentation for live preview
 - [ ] ONNX matting (e.g. MODNet) for quality export
-- [ ] Replace with color / image / blur; edge feathering
+- [x] Replace with image/video background for chroma/mask clips
+      (v0.7.0 export compositing); color/blur + edge feathering remain
 
 ## Stage 5 — AI voice (on-device, Burmese first)
 
@@ -188,3 +189,25 @@ possible); AI panels never fake a result.
 - ✅ v0.6.0 chroma key, mask shapes, keyframe easing, caption cleanup; MSIX PNG-logo fix (CI proof pending)
 - ⚠️ Windows MSIX: CI self-signed experimental; Store signing
   still owner-gated. Phone test + Android keystore still owed.
+
+## v0.7.0 (2026-12-27)
+
+- ✅ Export quality: 2160 (4K-height) tier labelled by actual
+  dims, 24/30/60 fps, bitrate auto-scales with pixels × fps
+  (clamped 1–60 Mbps), fps persisted in project JSON.
+- ✅ SRT import (paste, append/replace): tolerant pure-Dart
+  parser (BOM/CRLF/optional numbering/comma-or-dot ms/tags
+  stripped/invalid blocks skipped), honest error on bad paste.
+- ✅ Audio EQ presets (bass/voice/bright, FFmpeg equalizer) +
+  single-pass loudnorm (-14 LUFS) on the final mix, persisted.
+- ✅ PIP overlay: image/video, corner, 15–50% width, start/
+  length window, export overlay+enable; audio not mixed,
+  preview does not show it. Persisted.
+- ✅ Chroma/mask background compositing over image/video
+  (alpha kept, per-clip before concat/xfade); no background =
+  v0.6 black. Preview badge-only. Persisted per clip.
+- ✅ Bridge routing: plans with chroma/mask/background/PIP/
+  EQ/loudnorm build Dart-side on native (Rust schema pending),
+  never silently dropped.
+- ⚠️ Phone test + Android keystore still owed; MSIX self-signed
+  experimental; voice clone not faked.
